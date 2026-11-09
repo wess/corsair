@@ -45,20 +45,20 @@
     "test:starttls:server": "bun tests/serverstarttls.ts",
     "test:admins": "bun tests/admins.ts",
     "acme": "bun scripts/acme.ts",
-    "check:atlas": "bunx --package https://github.com/wess/atlas/releases/download/v0.4.10/wess-atlas-cli-0.4.10.tgz atlas check"
+    "check:atlas": "bunx --package https://github.com/wess/atlas/releases/download/v0.5.1/wess-atlas-cli-0.5.1.tgz atlas check"
   },
   "dependencies": {
+    "@wess/atlas": "https://github.com/wess/atlas/releases/download/v0.5.1/wess-atlas-0.5.1.tgz",
+    "@wess/atlas-auth": "https://github.com/wess/atlas/releases/download/v0.5.1/wess-atlas-auth-0.5.1.tgz",
+    "@wess/atlas-config": "https://github.com/wess/atlas/releases/download/v0.5.1/wess-atlas-config-0.5.1.tgz",
+    "@wess/atlas-db": "https://github.com/wess/atlas/releases/download/v0.5.1/wess-atlas-db-0.5.1.tgz",
+    "@wess/atlas-migrate": "https://github.com/wess/atlas/releases/download/v0.5.1/wess-atlas-migrate-0.5.1.tgz",
+    "@wess/atlas-security": "https://github.com/wess/atlas/releases/download/v0.5.1/wess-atlas-security-0.5.1.tgz",
+    "@wess/atlas-server": "https://github.com/wess/atlas/releases/download/v0.5.1/wess-atlas-server-0.5.1.tgz",
+    "@wess/atlas-storage": "https://github.com/wess/atlas/releases/download/v0.5.1/wess-atlas-storage-0.5.1.tgz",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "zod": "^4.6.7",
-    "@wess/atlas": "https://github.com/wess/atlas/releases/download/v0.4.9/wess-atlas-0.4.9.tgz",
-    "@wess/atlas-auth": "https://github.com/wess/atlas/releases/download/v0.4.9/wess-atlas-auth-0.4.9.tgz",
-    "@wess/atlas-config": "https://github.com/wess/atlas/releases/download/v0.4.9/wess-atlas-config-0.4.9.tgz",
-    "@wess/atlas-db": "https://github.com/wess/atlas/releases/download/v0.4.9/wess-atlas-db-0.4.9.tgz",
-    "@wess/atlas-migrate": "https://github.com/wess/atlas/releases/download/v0.4.9/wess-atlas-migrate-0.4.9.tgz",
-    "@wess/atlas-security": "https://github.com/wess/atlas/releases/download/v0.4.9/wess-atlas-security-0.4.9.tgz",
-    "@wess/atlas-server": "https://github.com/wess/atlas/releases/download/v0.4.9/wess-atlas-server-0.4.9.tgz",
-    "@wess/atlas-storage": "https://github.com/wess/atlas/releases/download/v0.4.9/wess-atlas-storage-0.4.9.tgz"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.4",
