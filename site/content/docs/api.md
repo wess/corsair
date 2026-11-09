@@ -271,8 +271,8 @@ Errors carry the names SDKs switch on. See [Sending API](sending.html).
 
 | Method | Path | Does |
 | --- | --- | --- |
-| POST | `/api/emails` | Send. Any key |
-| POST | `/api/emails/batch` | Send up to 100, all or nothing. Any key |
+| POST | `/api/emails` | Send. Sending or full access key |
+| POST | `/api/emails/batch` | Send up to 100, all or nothing. Sending or full access key |
 | GET | `/api/emails` | List, newest first. `limit`, `after`, `before`. Full access |
 | GET | `/api/emails/:id` | Read, with bodies and tags. Full access |
 | PATCH | `/api/emails/:id` | Reschedule. Full access |
@@ -280,6 +280,16 @@ Errors carry the names SDKs switch on. See [Sending API](sending.html).
 | GET | `/api/api-keys` | List keys. Session only |
 | POST | `/api/api-keys` | Create a key. The token is returned **once**. Session only |
 | DELETE | `/api/api-keys/:api_key_id` | Revoke. Session only |
+
+### Forwarding
+
+`Authorization: Bearer <key>` with **forwarding access** only; no session, and no
+other key. See [Forwarding](sending.html#forwarding).
+
+| Method | Path | Does |
+| --- | --- | --- |
+| GET | `/api/forwarding/:address_id` | `{ address, targets, keep_copy }` |
+| PUT | `/api/forwarding/:address_id` | Replace with `{ targets, keep_copy? }`. `[]` turns it off |
 
 ### Agent email
 

@@ -2015,7 +2015,7 @@ confirm nothing happens twice.
 | `message.delivered` | The receiving server accepted it |
 | `message.deferred` | Temporarily refused; Corsair will retry |
 | `message.bounced` | Permanently failed, or retries ran out |
-| `address.created`, `address.deleted`, `address.password_changed` | Mailbox lifecycle |
+| `address.created`, `address.deleted`, `address.password_changed`, `address.forwarding_changed` | Mailbox lifecycle |
 | `domain.created`, `domain.verified`, `domain.verification_failed`, `domain.deleted` | Domain lifecycle |
 | `quota.warning`, `quota.exceeded` | Storage |
 | `transfer.completed`, `transfer.failed` | Mailbox migration |
@@ -7268,6 +7268,7 @@ once; a lost key is revoked and replaced.
 | --- | --- |
 | Sending only | `POST /api/emails` and `POST /api/emails/batch`. Can be limited to one domain. |
 | Full access | Also list, read, reschedule, and cancel sends. |
+| Forwarding only | `GET` and `PUT /api/forwarding/:address_id`, and nothing else. Cannot send. Can be limited to one domain. See [Forwarding](#forwarding). |
 
 A key sends as any domain its account owns that has finished DNS setup. It cannot
 open the control panel, read a mailbox, or create other keys, and it stops
@@ -7412,6 +7413,55 @@ Suppressions are per account and apply to the API only. Mail written from a
 mailbox is never suppressed. See, add, and remove them under **Sending API** in
 the control panel.
 
+## Forwarding
+
+An application holding a **forwarding only** key can choose which outside
+addresses receive a copy of a mailbox's incoming mail. No other key can, full
+access included, and a forwarding key cannot send.
+
+```sh
+curl -X PUT https://mail.example.com/api/forwarding/<address id> \
+  -H "Authorization: Bearer cs_..." \
+  -H "Content-Type: application/json" \
+  -d '{"targets": ["a@x.example", "b@y.example"], "keep_copy": true}'
+```
+
+`GET` and `PUT` both answer with the current state:
+
+```json
+{
+  "object": "forwarding",
+  "address_id": "<address id>",
+  "address": "kin@example.com",
+  "targets": ["a@x.example", "b@y.example"],
+  "keep_copy": true
+}
+```
+
+| Field | |
+| --- | --- |
+| `targets` | Required. Up to 10 addresses, lowercased and deduplicated. An empty list turns forwarding off |
+| `keep_copy` | Optional, default `true`. `false` forwards without keeping a copy in the mailbox |
+
+- Only a standard or catch-all mailbox; an alias, group, or agent is a `400`.
+- Every target must be outside this server. The mailbox itself, its `+tag`
+  forms, and any address on a domain hosted here are a `400`, which rules out
+  forwarding loops.
+- The address must be on a domain the key's account owns, and on the key's
+  domain when it is limited to one. Anything else is a `404`, the same as an id
+  that does not exist.
+- Mail Corsair scored as spam is never forwarded. It stays in the mailbox's
+  Junk folder whatever `keep_copy` says.
+
+Forwarding is a [filter](filters.html) named `forward-<address id>`, owned by
+the domain's owner and active on the mailbox, and forwarded mail gets the same
+SRS rewrite and ARC seal as any `redirect`. If the mailbox already runs a filter
+of its owner's, `PUT` is a `409` and changes nothing; the owner turns that
+filter off first. It is not counted as a custom filter for plan purposes.
+
+Each change emits `address.forwarding_changed`. Requests share the account's
+per-second [rate limit](api.html#rate-limits) with the sending API.
+
 ---
 
 # Event hooks
@@ -7479,6 +7529,7 @@ re-serialising it changes the bytes and the signature will not match.
 | `email.scheduled` · `email.sent` · `email.delivered` · `email.delivery_delayed` | A [sending API](sending.html) email on its way |
 | `email.bounced` · `email.complained` · `email.failed` · `email.suppressed` | A sending API email that did not arrive |
 | `address.created` · `address.deleted` · `address.password_changed` | Mailbox changes |
+| `address.forwarding_changed` | A mailbox's forwarding was set through the [forwarding API](sending.html#forwarding) |
 | `admin.granted` · `admin.revoked` | Someone was given, or lost, administration of a domain or of the server |
 | `domain.created` · `domain.verified` · `domain.verification_failed` · `domain.deleted` | Domain changes |
 | `quota.warning` · `quota.exceeded` | The account crossed 90% of its storage, or filled it |
@@ -8385,8 +8436,8 @@ Errors carry the names SDKs switch on. See [Sending API](sending.html).
 
 | Method | Path | Does |
 | --- | --- | --- |
-| POST | `/api/emails` | Send. Any key |
-| POST | `/api/emails/batch` | Send up to 100, all or nothing. Any key |
+| POST | `/api/emails` | Send. Sending or full access key |
+| POST | `/api/emails/batch` | Send up to 100, all or nothing. Sending or full access key |
 | GET | `/api/emails` | List, newest first. `limit`, `after`, `before`. Full access |
 | GET | `/api/emails/:id` | Read, with bodies and tags. Full access |
 | PATCH | `/api/emails/:id` | Reschedule. Full access |
@@ -8394,6 +8445,16 @@ Errors carry the names SDKs switch on. See [Sending API](sending.html).
 | GET | `/api/api-keys` | List keys. Session only |
 | POST | `/api/api-keys` | Create a key. The token is returned **once**. Session only |
 | DELETE | `/api/api-keys/:api_key_id` | Revoke. Session only |
+
+### Forwarding
+
+`Authorization: Bearer <key>` with **forwarding access** only; no session, and no
+other key. See [Forwarding](sending.html#forwarding).
+
+| Method | Path | Does |
+| --- | --- | --- |
+| GET | `/api/forwarding/:address_id` | `{ address, targets, keep_copy }` |
+| PUT | `/api/forwarding/:address_id` | Replace with `{ targets, keep_copy? }`. `[]` turns it off |
 
 ### Agent email
 

@@ -27,6 +27,7 @@ import { dashboardRoutes } from "./routes/dashboard/index.ts"
 import { domainRoutes } from "./routes/domains/index.ts"
 import { emailRoutes } from "./routes/emails/index.ts"
 import { filterRoutes } from "./routes/filters/index.ts"
+import { forwardingRoutes } from "./routes/forwarding/index.ts"
 import { hookRoutes } from "./routes/hooks/index.ts"
 import { jmapRoutes } from "./routes/jmap/index.ts"
 import { logRoutes } from "./routes/logs/index.ts"
@@ -73,6 +74,8 @@ export const allRoutes = (): Route[] => [
   // `/api/emails/:id` patterns inside its own module.
   ...wrapAll(emailRoutes),
   ...wrapAll(apiKeyRoutes),
+  // `forwarding_access` keys, and nothing else, reach this.
+  ...wrapAll(forwardingRoutes),
   // `/api/agents` is the panel's; `/api/agent` is the agent's own token surface.
   ...wrapAll(agentRoutes),
   ...wrapAll(suppressionRoutes),

@@ -252,8 +252,36 @@ const fullAccess: PipeFn = async (conn) => {
   return conn
 }
 
-export const sending: readonly PipeFn[] = [keyAuth, senderLimit]
+/**
+ * An allow-list, not "anything but forwarding": a permission added later must
+ * be granted sending on purpose rather than inheriting it by omission.
+ */
+const SENDS: readonly Permission[] = ["full_access", "sending_access"]
+
+const sendAccess: PipeFn = async (conn) => {
+  if (!SENDS.includes((conn.assigns as { sender: Sender }).sender.permission)) {
+    throw restrictedApiKey("This API key cannot send email. Use a sending or full access key.")
+  }
+  return conn
+}
+
+/**
+ * Forwarding is its own permission and no other key has it, full_access
+ * included. A key that sends as a domain should not also be able to copy that
+ * domain's incoming mail to an outside address — that is reading every mailbox
+ * by another route.
+ */
+const forwardAccess: PipeFn = async (conn) => {
+  if ((conn.assigns as { sender: Sender }).sender.permission !== "forwarding_access") {
+    throw restrictedApiKey("This endpoint needs an API key with forwarding access.")
+  }
+  return conn
+}
+
+export const sending: readonly PipeFn[] = [keyAuth, senderLimit, sendAccess]
 export const sendingFull: readonly PipeFn[] = [keyOrSession, senderLimit, fullAccess]
+/** Key only, never a session: the panel edits filters through `/api/filters`. */
+export const forwarding: readonly PipeFn[] = [keyAuth, senderLimit, forwardAccess]
 
 export const senderOf = (conn: { assigns: unknown }): Sender =>
   (conn.assigns as { sender: Sender }).sender

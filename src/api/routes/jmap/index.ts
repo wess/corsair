@@ -367,6 +367,93 @@ const ownedMessages = (ctx: Ctx, ids: string[]) =>
       )
     : Promise.resolve([])
 
+/**
+ * Email/set create, for the structured form a client composes in: one plain-text
+ * body and the threading headers. That is what a draft or a reply needs, and
+ * refusing the rest as invalidProperties lets a client discover the limit.
+ *
+ * The From is checked here as well as the envelope at submission, because the
+ * signature covers the header: without this a mailbox could hold a message "from"
+ * anyone and have it signed with its own domain's key.
+ */
+const createEmail = async (
+  ctx: Ctx,
+  spec: Record<string, any>,
+): Promise<
+  | { id: string; blobId: string; threadId: string; size: number }
+  | { type: string; properties?: string[]; description?: string }
+> => {
+  const target = Object.keys(spec.mailboxIds ?? {}).find((k) => spec.mailboxIds[k])
+  const folder = target ? await ownedFolder(ctx, target) : null
+  if (!folder) return { type: "invalidProperties", properties: ["mailboxIds"] }
+
+  const addresses = (list: unknown): mime.MailAddress[] | null => {
+    if (list === undefined || list === null) return []
+    if (!Array.isArray(list)) return null
+    const out = list.map((a) => ({
+      name: typeof a?.name === "string" ? a.name : null,
+      address: String(a?.email ?? ""),
+    }))
+    return out.every((a) => /^[^\s@<>]+@[^\s@<>]+$/.test(a.address)) ? out : null
+  }
+  const fromList = addresses(spec.from)
+  const to = addresses(spec.to)
+  const cc = addresses(spec.cc)
+  if (!fromList || fromList.length !== 1) return { type: "invalidProperties", properties: ["from"] }
+  if (!to) return { type: "invalidProperties", properties: ["to"] }
+  if (!cc) return { type: "invalidProperties", properties: ["cc"] }
+  if (!(await mayUseSender(ctx.identity, fromList[0]!.address))) return { type: "forbiddenFrom" }
+
+  const parts = Array.isArray(spec.textBody) ? spec.textBody : []
+  const partId = parts[0]?.partId
+  const body = partId ? spec.bodyValues?.[partId]?.value : undefined
+  if (parts.length !== 1 || typeof body !== "string" || spec.htmlBody || spec.attachments) {
+    return {
+      type: "invalidProperties",
+      properties: ["textBody"],
+      description: "One plain-text body is supported.",
+    }
+  }
+
+  const ids = (list: unknown): string[] | null => {
+    if (list === undefined || list === null) return []
+    if (!Array.isArray(list)) return null
+    const out = list.map(String)
+    return out.every((id) => /^[^\s<>]+$/.test(id)) ? out.map((id) => `<${id}>`) : null
+  }
+  const messageId = ids(spec.messageId)
+  const inReplyTo = ids(spec.inReplyTo)
+  const references = ids(spec.references)
+  if (!messageId || messageId.length > 1)
+    return { type: "invalidProperties", properties: ["messageId"] }
+  if (!inReplyTo) return { type: "invalidProperties", properties: ["inReplyTo"] }
+  if (!references) return { type: "invalidProperties", properties: ["references"] }
+
+  const raw = mime.buildMessage({
+    from: fromList[0]!,
+    to,
+    cc,
+    subject: String(spec.subject ?? ""),
+    text: body,
+    messageId: messageId[0] ?? rfcMessageId(ctx.identity.domain.name),
+    inReplyTo: inReplyTo[0] ?? null,
+    references,
+  })
+  const message = await deliver({
+    raw,
+    addressId: ctx.identity.address.id,
+    folderId: folder.id,
+    flags: flagsOf(spec.keywords ?? {}),
+    internalDate: new Date(),
+  })
+  return {
+    id: message.id,
+    blobId: message.id,
+    threadId: message.thread_id ?? message.id,
+    size: raw.length,
+  }
+}
+
 const invoke = async (
   name: string,
   args: Record<string, any>,
@@ -611,8 +698,16 @@ const invoke = async (
     }
 
     case "Email/set": {
+      const created: Record<string, unknown> = {}
+      const notCreated: Record<string, unknown> = {}
       const updated: Record<string, unknown> = {}
       const destroyed: string[] = []
+
+      for (const [key, value] of Object.entries(args.create ?? {})) {
+        const result = await createEmail(ctx, value as Record<string, any>)
+        if ("id" in result) created[key] = result
+        else notCreated[key] = result
+      }
 
       for (const [id, value] of Object.entries(args.update ?? {})) {
         const [message] = await ownedMessages(ctx, [id])
@@ -666,8 +761,8 @@ const invoke = async (
           accountId: ctx.accountId,
           oldState: null,
           newState: await accountState(ctx.identity.address.id),
-          created: {},
-          notCreated: {},
+          created,
+          notCreated,
           updated,
           notUpdated: {},
           destroyed,

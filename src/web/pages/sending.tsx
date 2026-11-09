@@ -18,7 +18,7 @@ import { del, formatDate, get, type Page, post, qs } from "../lib/api.ts"
 type ApiKey = {
   id: string
   name: string
-  permission: "full_access" | "sending_access"
+  permission: "full_access" | "sending_access" | "forwarding_access"
   domain_id: string | null
   domain: string | null
   token_prefix: string
@@ -137,7 +137,7 @@ export const SendingPage = () => {
                 <td className="muted">
                   {key.permission === "full_access"
                     ? "Full access"
-                    : `Sending only${key.domain ? `, from ${key.domain}` : ""}`}
+                    : `${key.permission === "forwarding_access" ? "Forwarding only" : "Sending only"}${key.domain ? `, ${key.domain}` : ""}`}
                 </td>
                 <td className="muted">
                   {key.last_used_at ? formatDate(key.last_used_at) : "never"}
@@ -322,7 +322,7 @@ const CreateKey = ({ onClose, onCreated }: { onClose: () => void; onCreated: () 
             const created = await post<{ token: string }>("/api/api-keys", {
               name,
               permission,
-              domain_id: permission === "sending_access" && domainId ? domainId : null,
+              domain_id: permission !== "full_access" && domainId ? domainId : null,
             })
             setToken(created.token)
           } catch (e) {
@@ -346,7 +346,7 @@ const CreateKey = ({ onClose, onCreated }: { onClose: () => void; onCreated: () 
 
         <Field
           label="Access"
-          hint="Sending only is right for almost every application. Full access can also read and cancel sends."
+          hint="Sending only is right for almost every application. Full access can also read and cancel sends. Forwarding only sets where a mailbox's mail is copied, and cannot send."
         >
           <select
             value={permission}
@@ -354,14 +354,12 @@ const CreateKey = ({ onClose, onCreated }: { onClose: () => void; onCreated: () 
           >
             <option value="sending_access">Sending only</option>
             <option value="full_access">Full access</option>
+            <option value="forwarding_access">Forwarding only</option>
           </select>
         </Field>
 
-        {permission === "sending_access" && (
-          <Field
-            label="Domain"
-            hint="Limit the key to one domain, or let it send from any of yours."
-          >
+        {permission !== "full_access" && (
+          <Field label="Domain" hint="Limit the key to one domain, or let it act on any of yours.">
             <select value={domainId} onChange={(e) => setDomainId(e.target.value)}>
               <option value="">Any domain on this account</option>
               {domains.data?.data

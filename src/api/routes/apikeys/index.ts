@@ -7,7 +7,7 @@ import { apiKeyObject } from "../../../serialize/index.ts"
 import { authed, principalOf } from "../../pipes/index.ts"
 
 /**
- * Managing sending-API keys, from the panel only.
+ * Managing sending- and forwarding-API keys, from the panel only.
  *
  * A key cannot mint keys. Letting one would make every leaked key a way to
  * create replacements its owner does not know about, and revoking it would no
@@ -42,7 +42,7 @@ export const apiKeyRoutes: Route[] = [
     {
       body: z.object({
         name: z.string().trim().min(1).max(100),
-        permission: z.enum(["full_access", "sending_access"]).optional(),
+        permission: z.enum(["full_access", "sending_access", "forwarding_access"]).optional(),
         domain_id: z.string().uuid().nullish(),
       }),
       before: authed,
@@ -54,8 +54,10 @@ export const apiKeyRoutes: Route[] = [
 
       let domain: string | null = null
       if (c.body.domain_id) {
-        if (permission !== "sending_access") {
-          throw invalidParameter("A key restricted to one domain can only have sending access.")
+        if (permission === "full_access") {
+          throw invalidParameter(
+            "A key restricted to one domain can only have sending or forwarding access.",
+          )
         }
         // Owned by this account, not merely reachable by it. `ownedDomain` lets a
         // system administrator through for any domain, and a key scoped to a

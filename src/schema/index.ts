@@ -851,7 +851,7 @@ export type WebhookAttempt = RowOf<typeof webhookAttempts>
  * A credential for the sending API. Only the SHA-256 of the token is stored;
  * the prefix is what a list shows.
  *
- * permission: full_access | sending_access
+ * permission: full_access | sending_access | forwarding_access
  */
 export const apiKeys = defineSchema("api_keys", {
   id: id(),

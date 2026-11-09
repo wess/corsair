@@ -5,18 +5,19 @@ import { allColumns, db } from "../db/index.ts"
 import { type ApiKey, apiKeys } from "../schema/index.ts"
 
 /**
- * Credentials for the sending API.
+ * Credentials for the sending and forwarding APIs.
  *
- * A key belongs to a panel account and sends as the domains that account owns.
- * It is a third identity beside the session and the mailbox credential, and it
- * reaches exactly one surface: `/api/emails`. It cannot open the panel, read a
- * mailbox, or manage anything, which is why an application can hold one.
+ * A key belongs to a panel account and acts for the domains that account owns.
+ * It is a third identity beside the session and the mailbox credential. A
+ * sending or full-access key reaches `/api/emails` only; a forwarding key
+ * reaches `/api/forwarding` only. None can open the panel, read a mailbox, or
+ * manage anything else, which is why an application can hold one.
  *
  * Only the SHA-256 of the token is stored, the same as reset tokens. A lost key
  * is replaced, never read back.
  */
 
-export type Permission = "full_access" | "sending_access"
+export type Permission = "full_access" | "sending_access" | "forwarding_access"
 
 export const TOKEN_PREFIX = "cs_"
 

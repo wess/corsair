@@ -212,7 +212,7 @@ confirm nothing happens twice.
 | `message.delivered` | The receiving server accepted it |
 | `message.deferred` | Temporarily refused; Corsair will retry |
 | `message.bounced` | Permanently failed, or retries ran out |
-| `address.created`, `address.deleted`, `address.password_changed` | Mailbox lifecycle |
+| `address.created`, `address.deleted`, `address.password_changed`, `address.forwarding_changed` | Mailbox lifecycle |
 | `domain.created`, `domain.verified`, `domain.verification_failed`, `domain.deleted` | Domain lifecycle |
 | `quota.warning`, `quota.exceeded` | Storage |
 | `transfer.completed`, `transfer.failed` | Mailbox migration |

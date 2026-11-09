@@ -68,6 +68,7 @@ re-serialising it changes the bytes and the signature will not match.
 | `email.scheduled` · `email.sent` · `email.delivered` · `email.delivery_delayed` | A [sending API](sending.html) email on its way |
 | `email.bounced` · `email.complained` · `email.failed` · `email.suppressed` | A sending API email that did not arrive |
 | `address.created` · `address.deleted` · `address.password_changed` | Mailbox changes |
+| `address.forwarding_changed` | A mailbox's forwarding was set through the [forwarding API](sending.html#forwarding) |
 | `admin.granted` · `admin.revoked` | Someone was given, or lost, administration of a domain or of the server |
 | `domain.created` · `domain.verified` · `domain.verification_failed` · `domain.deleted` | Domain changes |
 | `quota.warning` · `quota.exceeded` | The account crossed 90% of its storage, or filled it |

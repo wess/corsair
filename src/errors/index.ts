@@ -92,12 +92,9 @@ export const missingApiKey = () =>
 
 export const invalidApiKey = () => err(403, "invalid_api_key", "API key is invalid.")
 
-export const restrictedApiKey = () =>
-  err(
-    401,
-    "restricted_api_key",
-    "This API key is restricted to only send emails. Use a full access key for this operation.",
-  )
+export const restrictedApiKey = (
+  message = "This API key is restricted to only send emails. Use a full access key for this operation.",
+) => err(401, "restricted_api_key", message)
 
 export const invalidFromAddress = (message: string) => err(422, "invalid_from_address", message)
 

@@ -59,6 +59,8 @@ export const EVENT_TYPES = [
   "address.created",
   "address.deleted",
   "address.password_changed",
+  // Set through the forwarding API: where a mailbox's mail is now copied.
+  "address.forwarding_changed",
   // Administration. A grant over somebody else's mail is exactly the kind of
   // change an operator wants a record of, and webhooks are where that record
   // leaves the box.

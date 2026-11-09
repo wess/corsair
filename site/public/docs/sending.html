@@ -90,6 +90,10 @@ try{var t=localStorage.getItem("corsair-theme");if(t)document.documentElement.se
 <td>Full access</td>
 <td>Also list, read, reschedule, and cancel sends.</td>
 </tr>
+<tr>
+<td>Forwarding only</td>
+<td><code>GET</code> and <code>PUT /api/forwarding/:address_id</code>, and nothing else. Cannot send. Can be limited to one domain. See <a href="#forwarding">Forwarding</a>.</td>
+</tr>
 </tbody></table></div>
 <p>A key sends as any domain its account owns that has finished DNS setup. It cannot open the control panel, read a mailbox, or create other keys, and it stops working the moment it is revoked or its account is closed.</p>
 <aside class="callout callout-note"><p class="callout-title"><span aria-hidden="true">◆</span>Note</p><p>A <a href="domains.html">domain administrator</a> you delegated mailboxes to cannot create keys for the domain. Sending as a domain stays with whoever owns it.</p></aside>
@@ -242,8 +246,38 @@ try{var t=localStorage.getItem("corsair-theme");if(t)document.documentElement.se
 <ul><li>a server says it does not exist — a <code>5.1.x</code> status, <code>5.2.1</code> (mailbox disabled), or a 550, 551, or 553 whose reply says there is no such user</li><li>its recipient reports a message as spam</li></ul>
 <p>Every other permanent failure is reported as <code>email.bounced</code> and nothing more. A <code>5.7.1</code> policy refusal, a full mailbox, or a message that is too large says nothing about whether the person is still there.</p>
 <p>A report about an address the email was never sent to is ignored. The return path is visible to everyone who received the message, and without that rule any one of them could suppress arbitrary addresses on your account.</p>
-<p>Suppressions are per account and apply to the API only. Mail written from a mailbox is never suppressed. See, add, and remove them under <strong>Sending API</strong> in the control panel.</p><nav class="pager"><a class="pager-prev" href="./deliverability.html"><span>Previous</span><strong>Deliverability</strong></a><a class="pager-next" href="./webhooks.html"><span>Next</span><strong>Event hooks</strong></a></nav></main>
-<nav class="toc" aria-label="On this page"><p class="toc-title">On this page</p><ul><li class="toc-h2"><a href="#keys">Keys</a></li><li class="toc-h2"><a href="#sending">Sending</a></li><li class="toc-h3"><a href="#retrying-safely">Retrying safely</a></li><li class="toc-h3"><a href="#what-is-not-supported">What is not supported</a></li><li class="toc-h2"><a href="#managing-sends">Managing sends</a></li><li class="toc-h2"><a href="#events">Events</a></li><li class="toc-h2"><a href="#bounces-and-suppression">Bounces and suppression</a></li></ul></nav>
+<p>Suppressions are per account and apply to the API only. Mail written from a mailbox is never suppressed. See, add, and remove them under <strong>Sending API</strong> in the control panel.</p>
+<h2 id="forwarding">Forwarding<a class="anchor" href="#forwarding" aria-label="Link to this section">#</a></h2>
+<p>An application holding a <strong>forwarding only</strong> key can choose which outside addresses receive a copy of a mailbox's incoming mail. No other key can, full access included, and a forwarding key cannot send.</p>
+<figure class="code"><span class="code-lang">sh</span><pre><code>curl -X PUT https://mail.example.com/api/forwarding/&lt;address id&gt; \
+  -H &quot;Authorization: Bearer cs_...&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d '{&quot;targets&quot;: [&quot;a@x.example&quot;, &quot;b@y.example&quot;], &quot;keep_copy&quot;: true}'</code></pre></figure>
+<p><code>GET</code> and <code>PUT</code> both answer with the current state:</p>
+<figure class="code"><span class="code-lang">json</span><pre><code>{
+  &quot;object&quot;: &quot;forwarding&quot;,
+  &quot;address_id&quot;: &quot;&lt;address id&gt;&quot;,
+  &quot;address&quot;: &quot;kin@example.com&quot;,
+  &quot;targets&quot;: [&quot;a@x.example&quot;, &quot;b@y.example&quot;],
+  &quot;keep_copy&quot;: true
+}</code></pre></figure>
+<div class='table-wrap'><table><thead><tr>
+<th>Field</th>
+<th></th>
+</tr></thead><tbody>
+<tr>
+<td><code>targets</code></td>
+<td>Required. Up to 10 addresses, lowercased and deduplicated. An empty list turns forwarding off</td>
+</tr>
+<tr>
+<td><code>keep_copy</code></td>
+<td>Optional, default <code>true</code>. <code>false</code> forwards without keeping a copy in the mailbox</td>
+</tr>
+</tbody></table></div>
+<ul><li>Only a standard or catch-all mailbox; an alias, group, or agent is a <code>400</code>.</li><li>Every target must be outside this server. The mailbox itself, its <code>+tag</code> forms, and any address on a domain hosted here are a <code>400</code>, which rules out forwarding loops.</li><li>The address must be on a domain the key's account owns, and on the key's domain when it is limited to one. Anything else is a <code>404</code>, the same as an id that does not exist.</li><li>Mail Corsair scored as spam is never forwarded. It stays in the mailbox's Junk folder whatever <code>keep_copy</code> says.</li></ul>
+<p>Forwarding is a <a href="filters.html">filter</a> named <code>forward-&lt;address id&gt;</code>, owned by the domain's owner and active on the mailbox, and forwarded mail gets the same SRS rewrite and ARC seal as any <code>redirect</code>. If the mailbox already runs a filter of its owner's, <code>PUT</code> is a <code>409</code> and changes nothing; the owner turns that filter off first. It is not counted as a custom filter for plan purposes.</p>
+<p>Each change emits <code>address.forwarding_changed</code>. Requests share the account's per-second <a href="api.html#rate-limits">rate limit</a> with the sending API.</p><nav class="pager"><a class="pager-prev" href="./deliverability.html"><span>Previous</span><strong>Deliverability</strong></a><a class="pager-next" href="./webhooks.html"><span>Next</span><strong>Event hooks</strong></a></nav></main>
+<nav class="toc" aria-label="On this page"><p class="toc-title">On this page</p><ul><li class="toc-h2"><a href="#keys">Keys</a></li><li class="toc-h2"><a href="#sending">Sending</a></li><li class="toc-h3"><a href="#retrying-safely">Retrying safely</a></li><li class="toc-h3"><a href="#what-is-not-supported">What is not supported</a></li><li class="toc-h2"><a href="#managing-sends">Managing sends</a></li><li class="toc-h2"><a href="#events">Events</a></li><li class="toc-h2"><a href="#bounces-and-suppression">Bounces and suppression</a></li><li class="toc-h2"><a href="#forwarding">Forwarding</a></li></ul></nav>
 </div>
 </div>
 <footer class="colophon">

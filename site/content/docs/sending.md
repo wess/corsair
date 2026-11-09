@@ -45,6 +45,7 @@ once; a lost key is revoked and replaced.
 | --- | --- |
 | Sending only | `POST /api/emails` and `POST /api/emails/batch`. Can be limited to one domain. |
 | Full access | Also list, read, reschedule, and cancel sends. |
+| Forwarding only | `GET` and `PUT /api/forwarding/:address_id`, and nothing else. Cannot send. Can be limited to one domain. See [Forwarding](#forwarding). |
 
 A key sends as any domain its account owns that has finished DNS setup. It cannot
 open the control panel, read a mailbox, or create other keys, and it stops
@@ -190,3 +191,52 @@ one of them could suppress arbitrary addresses on your account.
 Suppressions are per account and apply to the API only. Mail written from a
 mailbox is never suppressed. See, add, and remove them under **Sending API** in
 the control panel.
+
+## Forwarding
+
+An application holding a **forwarding only** key can choose which outside
+addresses receive a copy of a mailbox's incoming mail. No other key can, full
+access included, and a forwarding key cannot send.
+
+```sh
+curl -X PUT https://mail.example.com/api/forwarding/<address id> \
+  -H "Authorization: Bearer cs_..." \
+  -H "Content-Type: application/json" \
+  -d '{"targets": ["a@x.example", "b@y.example"], "keep_copy": true}'
+```
+
+`GET` and `PUT` both answer with the current state:
+
+```json
+{
+  "object": "forwarding",
+  "address_id": "<address id>",
+  "address": "kin@example.com",
+  "targets": ["a@x.example", "b@y.example"],
+  "keep_copy": true
+}
+```
+
+| Field | |
+| --- | --- |
+| `targets` | Required. Up to 10 addresses, lowercased and deduplicated. An empty list turns forwarding off |
+| `keep_copy` | Optional, default `true`. `false` forwards without keeping a copy in the mailbox |
+
+- Only a standard or catch-all mailbox; an alias, group, or agent is a `400`.
+- Every target must be outside this server. The mailbox itself, its `+tag`
+  forms, and any address on a domain hosted here are a `400`, which rules out
+  forwarding loops.
+- The address must be on a domain the key's account owns, and on the key's
+  domain when it is limited to one. Anything else is a `404`, the same as an id
+  that does not exist.
+- Mail Corsair scored as spam is never forwarded. It stays in the mailbox's
+  Junk folder whatever `keep_copy` says.
+
+Forwarding is a [filter](filters.html) named `forward-<address id>`, owned by
+the domain's owner and active on the mailbox, and forwarded mail gets the same
+SRS rewrite and ARC seal as any `redirect`. If the mailbox already runs a filter
+of its owner's, `PUT` is a `409` and changes nothing; the owner turns that
+filter off first. It is not counted as a custom filter for plan purposes.
+
+Each change emits `address.forwarding_changed`. Requests share the account's
+per-second [rate limit](api.html#rate-limits) with the sending API.

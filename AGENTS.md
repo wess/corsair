@@ -462,7 +462,22 @@ guarded.
 
 **Keys are hashes, cannot mint keys, and belong to the domain's owner.** A
 domain administrator manages mailboxes; sending as the domain is not delegated.
-`api_keys_scope_chk` keeps a domain-scoped key sending-only.
+`api_keys_scope_chk` keeps a domain-scoped key sending- or forwarding-only.
+
+**`forwarding_access` is a separate key, and the pipes allow-list both ways.**
+`sending` admits only `full_access`/`sending_access`; `forwarding` admits only
+`forwarding_access` — not full access, because copying a domain's incoming mail
+outward is reading every mailbox by another route. `src/forwarding` stores the
+targets nowhere but the generated Sieve script (`forward-<address id>`, owned by
+the domain owner), refuses any target on a hosted domain, never redirects mail
+whose `X-Spam-Status` is `Yes`, and answers 409 rather than replace a filter the
+owner chose. `tests/forwarding.test.ts` pins each of those.
+
+**JMAP `Email/set` create takes one plain-text body and checks the From.**
+`EmailSubmission` only sends a message already in the mailbox, so this is how an
+app password composes. The From is checked at creation as well as the envelope at
+submission, because the DKIM signature covers the header.
+`tests/jmapcompose.test.ts` pins both.
 
 ## DMARC and TLS reports
 
