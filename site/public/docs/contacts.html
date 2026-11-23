@@ -57,7 +57,7 @@ try{var t=localStorage.getItem("corsair-theme");if(t)document.documentElement.se
 </div>
 <div class="side-group">
 <p class="side-label"><span class="side-num">05</span>Reference</p>
-<ul><li><a href="./architecture.html">Architecture</a></li><li><a href="./api.html">HTTP API</a></li><li><a href="./smtp.html">SMTP</a></li><li><a href="./imap.html">IMAP</a></li><li><a href="./jmap.html">JMAP</a></li><li><a href="./pop3.html">POP3</a></li><li><a href="./contacts.html" class="active" aria-current="page">Contacts (CardDAV)</a></li><li><a href="./cli.html">Command line</a></li><li><a href="./database.html">Database</a></li><li><a href="./smtp-errors.html">SMTP errors</a></li><li><a href="./glossary.html">Glossary</a></li></ul>
+<ul><li><a href="./architecture.html">Architecture</a></li><li><a href="./api.html">HTTP API</a></li><li><a href="./smtp.html">SMTP</a></li><li><a href="./imap.html">IMAP</a></li><li><a href="./jmap.html">JMAP</a></li><li><a href="./pop3.html">POP3</a></li><li><a href="./contacts.html" class="active" aria-current="page">Contacts (CardDAV)</a></li><li><a href="./calendar.html">Calendars (CalDAV)</a></li><li><a href="./cli.html">Command line</a></li><li><a href="./database.html">Database</a></li><li><a href="./smtp-errors.html">SMTP errors</a></li><li><a href="./glossary.html">Glossary</a></li></ul>
 </div></nav>
 <main class="prose"><div class="page-head"><p class="eyebrow">Reference</p></div><h1 id="contacts-carddav">Contacts (CardDAV)</h1>
 <p>Every mailbox has one address book. Phones and desktop clients sync it over CardDAV (<a href="https://datatracker.ietf.org/doc/html/rfc6352" class="external" rel="noopener">RFC 6352</a>), and the webmail reads the same rows: a contact added on your phone autocompletes in compose, and one added in the webmail turns up on your phone at its next sync.</p>
@@ -83,7 +83,7 @@ try{var t=localStorage.getItem("corsair-theme");if(t)document.documentElement.se
 <td>the mailbox password, the same one IMAP uses</td>
 </tr>
 </tbody></table></div>
-<aside class="callout callout-note"><p class="callout-title"><span aria-hidden="true">◆</span>Contacts, not calendars.</p><p>Corsair does not serve CalDAV. That is a decision rather than a gap still to be filled: contacts are what makes autocomplete work and what people expect to follow them between devices, while calendars are a large, quirky protocol for a mail server to take on. Use a dedicated calendar server alongside it.</p></aside>
+<aside class="callout callout-note"><p class="callout-title"><span aria-hidden="true">◆</span>Calendars live at the same address.</p><p><a href="calendar.html">CalDAV</a> is served from the same <code>/dav/</code> path with the same sign-in, so a client that syncs both needs the server entered once.</p></aside>
 <h2 id="setting-up-a-client">Setting up a client<a class="anchor" href="#setting-up-a-client" aria-label="Link to this section">#</a></h2>
 <h3 id="iphone-and-ipad">iPhone and iPad<a class="anchor" href="#iphone-and-ipad" aria-label="Link to this section">#</a></h3>
 <p><strong>Settings → Contacts → Accounts → Add Account → Other → Add CardDAV Account.</strong></p>
@@ -132,13 +132,13 @@ try{var t=localStorage.getItem("corsair-theme");if(t)document.documentElement.se
 </tbody></table></div>
 <p>The body for create and patch is <code>name</code> (1 to 200 characters) and <code>emails</code> (up to 20 addresses). A contact is <code>{ object: &quot;contact&quot;, id, name, emails, updated_at }</code>. <code>PATCH</code> is conditional on the stored card: if a phone rewrote it in the meantime the answer is a 409 rather than a silent overwrite.</p>
 <h2 id="authentication">Authentication<a class="anchor" href="#authentication" aria-label="Link to this section">#</a></h2>
-<p>HTTP Basic, checked by the same code as IMAP, POP3, SMTP, and JMAP: failed attempts count towards the same per-IP ban, and a mailbox that is disabled or whose account is terminated cannot sign in here either.</p>
+<p>HTTP Basic, checked by the same code as IMAP, POP3, SMTP, and JMAP: failed attempts count towards the same per-IP ban, and a mailbox that is disabled or whose account is terminated cannot sign in here either. An app password needs the <strong>Contacts and calendars</strong> scope (<code>dav</code>), which opens CardDAV and <a href="calendar.html">CalDAV</a> both.</p>
 <p>A browser session cookie is never accepted on <code>/dav/</code>. If it were, any site you visited could write to your address book through your browser. A browser on another site that tries a PUT or DELETE is refused before authentication.</p>
 <h2 id="dns-for-discovery-from-the-address-alone">DNS for discovery from the address alone<a class="anchor" href="#dns-for-discovery-from-the-address-alone" aria-label="Link to this section">#</a></h2>
 <p>Clients that start from <code>you@example.com</code> look for the CardDAV server under <code>example.com</code> (<a href="https://datatracker.ietf.org/doc/html/rfc6764" class="external" rel="noopener">RFC 6764</a>). If <code>example.com</code> is not served by Corsair, publish an SRV record pointing at it:</p>
 <figure class="code"><pre><code>_carddavs._tcp.example.com.  3600 IN SRV 0 1 443 mail.example.com.
 _carddavs._tcp.example.com.  3600 IN TXT &quot;path=/dav/&quot;</code></pre></figure>
-<p>Optional. Without it, entering the server hostname works on every client above.</p><nav class="pager"><a class="pager-prev" href="./pop3.html"><span>Previous</span><strong>POP3</strong></a><a class="pager-next" href="./cli.html"><span>Next</span><strong>Command line</strong></a></nav></main>
+<p>Optional. Without it, entering the server hostname works on every client above.</p><nav class="pager"><a class="pager-prev" href="./pop3.html"><span>Previous</span><strong>POP3</strong></a><a class="pager-next" href="./calendar.html"><span>Next</span><strong>Calendars (CalDAV)</strong></a></nav></main>
 <nav class="toc" aria-label="On this page"><p class="toc-title">On this page</p><ul><li class="toc-h2"><a href="#setting-up-a-client">Setting up a client</a></li><li class="toc-h3"><a href="#iphone-and-ipad">iPhone and iPad</a></li><li class="toc-h3"><a href="#macos-contacts">macOS Contacts</a></li><li class="toc-h3"><a href="#thunderbird">Thunderbird</a></li><li class="toc-h3"><a href="#android-davx">Android (DAVx⁵)</a></li><li class="toc-h2"><a href="#what-is-supported">What is supported</a></li><li class="toc-h2"><a href="#what-is-not">What is not</a></li><li class="toc-h2"><a href="#webmail-api">Webmail API</a></li><li class="toc-h2"><a href="#authentication">Authentication</a></li><li class="toc-h2"><a href="#dns-for-discovery-from-the-address-alone">DNS for discovery from the address alone</a></li></ul></nav>
 </div>
 </div>

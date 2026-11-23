@@ -22,6 +22,7 @@ actually flow, keeping it healthy, and every protocol and endpoint it exposes.
 | Take a blank VPS to delivered mail | [Your first production server](tutorials/first-server.html) |
 | Move a domain off an existing provider | [Migrating from Google Workspace](tutorials/migrate-from-google.html) |
 | Send mail from an application, without a mailbox | [Sending API](sending.html) |
+| Sync a calendar to a phone, or script one | [Calendars (CalDAV)](calendar.html) |
 | Know what the host needs first | [Prerequisites](prerequisites.html) |
 | Look up an environment variable | [Configuration](configuration.html) |
 | Fix something that is broken | [Troubleshooting](troubleshooting.html) |
@@ -45,8 +46,8 @@ three in the morning.
 filters, webmail, migrations, deliverability, the sending API, and event hooks.
 
 **Reference** is exhaustive rather than narrative: the architecture, the HTTP
-API, each mail protocol's supported command set, the database schema, and the
-SMTP reply-code lookup.
+API, each mail protocol's supported command set, contacts and calendars, the
+database schema, and the SMTP reply-code lookup.
 
 ## What Corsair will not do for you
 

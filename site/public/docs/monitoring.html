@@ -57,7 +57,7 @@ try{var t=localStorage.getItem("corsair-theme");if(t)document.documentElement.se
 </div>
 <div class="side-group">
 <p class="side-label"><span class="side-num">05</span>Reference</p>
-<ul><li><a href="./architecture.html">Architecture</a></li><li><a href="./api.html">HTTP API</a></li><li><a href="./smtp.html">SMTP</a></li><li><a href="./imap.html">IMAP</a></li><li><a href="./jmap.html">JMAP</a></li><li><a href="./pop3.html">POP3</a></li><li><a href="./contacts.html">Contacts (CardDAV)</a></li><li><a href="./cli.html">Command line</a></li><li><a href="./database.html">Database</a></li><li><a href="./smtp-errors.html">SMTP errors</a></li><li><a href="./glossary.html">Glossary</a></li></ul>
+<ul><li><a href="./architecture.html">Architecture</a></li><li><a href="./api.html">HTTP API</a></li><li><a href="./smtp.html">SMTP</a></li><li><a href="./imap.html">IMAP</a></li><li><a href="./jmap.html">JMAP</a></li><li><a href="./pop3.html">POP3</a></li><li><a href="./contacts.html">Contacts (CardDAV)</a></li><li><a href="./calendar.html">Calendars (CalDAV)</a></li><li><a href="./cli.html">Command line</a></li><li><a href="./database.html">Database</a></li><li><a href="./smtp-errors.html">SMTP errors</a></li><li><a href="./glossary.html">Glossary</a></li></ul>
 </div></nav>
 <main class="prose"><div class="page-head"><p class="eyebrow">Install and operate</p></div><h1 id="monitoring">Monitoring</h1>
 <p>Mail fails quietly. A queue that stops draining, a certificate that expired, a disk that filled — none of them announce themselves, and all of them look like &quot;my email is a bit slow today&quot; until someone notices a week of missing messages.</p>
@@ -316,7 +316,7 @@ METRICS_TOKEN=$(openssl rand -hex 32)</code></pre></figure>
 <tr>
 <td><code>corsair_auth_attempts_total</code></td>
 <td><code>protocol</code>, <code>result</code> (<code>ok</code>, <code>fail</code>, <code>banned</code>)</td>
-<td>Logins</td>
+<td>Logins. <code>protocol</code> includes <code>dav</code> (CardDAV and CalDAV) and <code>calendar</code> (the calendar API)</td>
 </tr>
 <tr>
 <td><code>corsair_bans_active</code></td>

@@ -1,8 +1,8 @@
 # Corsair
 
 Open source email hosting. Mailboxes on your own domains — SMTP, IMAP, POP3,
-and a control panel — in one Bun process backed by PostgreSQL and S3-compatible
-object storage.
+calendars and contacts, and a control panel — in one Bun process backed by
+PostgreSQL and S3-compatible object storage.
 
 Corsair is a self-hostable alternative to a hosted mail provider. It is the mail
 server *and* the panel: you add a domain, publish the DNS records it gives you,
@@ -26,6 +26,8 @@ corsair
 │   ├── smtp/            MX inbound, submission, outbound delivery, SRS
 │   ├── imap/            IMAP4rev1
 │   ├── pop3/            POP3
+│   ├── dav/             the /dav/ tree: CardDAV (carddav/) and CalDAV (caldav/)
+│   ├── calendars/       calendar store, subscriptions; ical/ and invites/ beside it
 │   ├── worker/          DNS checks, retries, IMAP migration, retention
 │   ├── api/             HTTP routes: panel, webmail, JMAP, webhooks
 │   ├── web/             the control panel (React)
@@ -60,6 +62,16 @@ them because there is only one copy of the mail:
 - **POP3** — for the clients that still want it.
 - **Webmail** — a three-pane client at `/webmail`, signed in with the mailbox
   credential rather than a control-panel one.
+
+**Calendars and contacts.** Every mailbox has calendars and an address book,
+synced to phones and desktop clients over CalDAV and CardDAV from the same
+hostname and shown in the webmail. A meeting request is answered from the
+message it arrived in, and an event made with guests mails them one. A calendar
+kept with another provider is added by its iCalendar address, read-only.
+Nothing that merely arrives is put on a calendar. Scripts use an HTTP API whose
+only credential is an app password scoped to the calendar: it reads no mail and
+is never the mailbox password. See
+[Calendars](site/content/docs/calendar.md).
 
 **Event hooks.** Corsair POSTs a signed JSON payload to your endpoint when mail
 arrives, bounces, or is filed as spam, and when domains and mailboxes change.

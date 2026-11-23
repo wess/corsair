@@ -14,7 +14,10 @@
 
 export const DAV = "DAV:"
 export const CARDDAV = "urn:ietf:params:xml:ns:carddav"
+export const CALDAV = "urn:ietf:params:xml:ns:caldav"
 export const CS = "http://calendarserver.org/ns/"
+/** Where calendar colour and order live. Every client reads them, whoever made it. */
+export const ICAL = "http://apple.com/ns/ical/"
 
 export type XmlNode = {
   ns: string
@@ -54,11 +57,15 @@ const decodeEntities = (raw: string): string =>
             return fail(`bad reference ${match}`)
           return String.fromCodePoint(code)
         }
-        const known = PREDEFINED[ref]
+        // own entries only: `&toString;` is not an entity because objects have a toString
+        const known = Object.hasOwn(PREDEFINED, ref) ? PREDEFINED[ref] : undefined
         return known ?? fail(`unknown entity ${match}`)
       })
 
 const NAME = /^[A-Za-z_][\w.-]*(?::[A-Za-z_][\w.-]*)?$/
+
+/** More than any DAV element carries; a namespace declaration is one of these. */
+const MAX_ATTRIBUTES = 64
 
 export const parseXml = (input: string): XmlNode => {
   if (/<!DOCTYPE/i.test(input) || /<!ENTITY/i.test(input)) fail("DOCTYPE is not accepted")
@@ -148,13 +155,19 @@ export const parseXml = (input: string): XmlNode => {
     const qname = nameMatch?.[0] ?? ""
     if (!NAME.test(qname)) fail(`bad element name ${JSON.stringify(qname)}`)
 
+    // Sticky, and resumed from where the last attribute ended. A pattern left
+    // to search ahead tries every later starting point when one fails, and a
+    // tag that is a megabyte of spaces then takes minutes to refuse.
     const rawAttrs: [string, string][] = []
-    const attrPattern = /\s+([^\s=]+)\s*=\s*("([^"]*)"|'([^']*)')/g
+    const attrPattern = /\s+([^\s=]+)\s*=\s*("([^"]*)"|'([^']*)')/y
     const rest = body.slice(qname.length)
     let consumed = 0
-    for (const m of rest.matchAll(attrPattern)) {
-      if (m.index !== consumed) fail("malformed attributes")
-      consumed = m.index + m[0].length
+    for (;;) {
+      attrPattern.lastIndex = consumed
+      const m = attrPattern.exec(rest)
+      if (!m) break
+      consumed = attrPattern.lastIndex
+      if (rawAttrs.length >= MAX_ATTRIBUTES) fail("too many attributes")
       rawAttrs.push([m[1]!, decodeEntities(m[3] ?? m[4] ?? "")])
     }
     if (rest.slice(consumed).trim()) fail("malformed attributes")
@@ -234,7 +247,13 @@ export const escapeXml = (value: string): string =>
 // biome-ignore lint/suspicious/noControlCharactersInRegex: matching them is the point
 const INVALID_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f￾￿]/g
 
-const KNOWN_PREFIXES: Record<string, string> = { [DAV]: "d", [CARDDAV]: "card", [CS]: "cs" }
+const KNOWN_PREFIXES: Record<string, string> = {
+  [DAV]: "d",
+  [CARDDAV]: "card",
+  [CALDAV]: "cal",
+  [CS]: "cs",
+  [ICAL]: "ical",
+}
 
 /**
  * Serialises a tree with every namespace declared once on the root.
@@ -246,7 +265,8 @@ export const serializeXml = (root: XmlOut): string => {
   const prefixes = new Map<string, string>()
   const collect = (node: XmlOut) => {
     if (node.ns && !prefixes.has(node.ns)) {
-      prefixes.set(node.ns, KNOWN_PREFIXES[node.ns] ?? `x${prefixes.size}`)
+      const known = Object.hasOwn(KNOWN_PREFIXES, node.ns) ? KNOWN_PREFIXES[node.ns] : undefined
+      prefixes.set(node.ns, known ?? `x${prefixes.size}`)
     }
     for (const kid of node.children ?? []) if (typeof kid !== "string") collect(kid)
   }

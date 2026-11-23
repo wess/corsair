@@ -40,8 +40,10 @@ webhook endpoint if you configure one.
 **Not a managed service.** Nobody is watching your queue. If your IP lands on a
 blocklist, you are the one who files the delisting request.
 
-**Not a groupware suite.** There is no calendar, no contacts server, no chat.
-Corsair does email.
+**Not a groupware suite.** There are [contacts](contacts.html) and
+[calendars](calendar.html), because mail leans on both: an address book is what
+compose autocompletes from, and a meeting invitation is a message. There is no
+chat, no documents, no video. Corsair does email.
 
 **Not a spam-filtering product.** There is a heuristic scorer that files obvious
 junk into the Junk folder, and it is deliberately conservative — a false positive

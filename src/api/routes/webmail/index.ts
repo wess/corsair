@@ -12,10 +12,18 @@ import {
   mailCookie,
   verifyMailboxPassword,
 } from "../../../auth/index.ts"
+import { calendarsAllowed } from "../../../calendars/index.ts"
 import { config } from "../../../config/index.ts"
 import { allColumns, db, num } from "../../../db/index.ts"
 import { invalidParameter, notFound, unauthorized } from "../../../errors/index.ts"
 import { rfcMessageId, uidValidity } from "../../../ids/index.ts"
+import {
+  answerInvite,
+  calendarPartOf,
+  describeInvite,
+  dropInvite,
+  keepInvite,
+} from "../../../invites/index.ts"
 import { sendFromMailbox } from "../../../mailsend/index.ts"
 import { authResult } from "../../../metrics/index.ts"
 import * as mime from "../../../mime/index.ts"
@@ -52,6 +60,22 @@ const ownedMessage = async (identity: MailIdentity, id: string): Promise<Message
   )
   if (!row) throw notFound("Message not found.")
   return row
+}
+
+/**
+ * Never throws. A calendar part is written by whoever sent the message, and a
+ * part this cannot make sense of must cost the reader the invitation card, not
+ * the message it came in.
+ */
+const invitationIn = async (identity: MailIdentity, raw: string, parsed: mime.ParsedMessage) => {
+  if (!calendarsAllowed(identity.address)) return null
+  try {
+    const text = calendarPartOf(raw, parsed)
+    return text ? await describeInvite(identity, text) : null
+  } catch (error) {
+    console.error("[corsair] could not read an invitation:", (error as Error).message)
+    return null
+  }
 }
 
 const ownedFolder = async (identity: MailIdentity, id: string): Promise<Folder> => {
@@ -258,6 +282,9 @@ export const webmailRoutes: Route[] = [
       name: identity.address.name,
       domain: identity.domain.name,
       quota_bytes: num(identity.address.bytes_used),
+      // Whether this mailbox has a calendar and an address book at all. An
+      // agent's does not; the client hides what would only answer 403.
+      calendar: calendarsAllowed(identity.address),
       recovery_address: identity.address.recovery_address,
       // Whether a recovery link would actually be sent for this mailbox. Both
       // halves have to be true, and only one of them is the mailbox holder's to
@@ -484,6 +511,10 @@ export const webmailRoutes: Route[] = [
         body_html: rendered.html,
         body_text: bodies.text,
         blocked_remote_images: rendered.blockedRemoteImages,
+        // A meeting request, an answer to one, or a cancellation, read out of
+        // the calendar part so the reader can show it as one instead of as an
+        // attachment called invite.ics. Null for a mailbox with no calendar.
+        invitation: await invitationIn(identity, raw, parsed),
         // The authentication verdict is stamped in at delivery; showing it is
         // the difference between a reader spotting a forgery and not.
         authentication: mime.headerValue(parsed.headers, "authentication-results"),
@@ -495,6 +526,43 @@ export const webmailRoutes: Route[] = [
           inline: part.disposition?.type === "inline",
         })),
       })
+    },
+  ),
+
+  /**
+   * Acts on the invitation a message carries: answer it (which mails the
+   * organizer and puts the event on the calendar), add it without answering,
+   * or take a cancelled event off.
+   *
+   * The event is read from the stored message again here, never from the
+   * request, so what is filed is what was sent and not what a client says was.
+   */
+  postR(
+    "/api/mail/messages/:message_id/invitation",
+    {
+      params: z.object({ message_id: z.string().uuid() }),
+      body: z.object({ action: z.enum(["accept", "tentative", "decline", "add", "remove"]) }),
+      before: mailed,
+      assigns: {} as never,
+    },
+    async (c) => {
+      const identity = identityOf(c)
+      const message = await ownedMessage(identity, c.params.message_id)
+      const raw = await getRaw({ storageKey: message.storage_key, messageId: message.id })
+      if (!raw) throw notFound("This message's body is no longer available.")
+
+      const parsed = mime.parseMessage(raw)
+      const text = calendarsAllowed(identity.address) ? calendarPartOf(raw, parsed) : null
+      const current = text ? await describeInvite(identity, text) : null
+      if (!text || !current) throw notFound("This message does not carry an invitation.")
+      if (!current.actions.includes(c.body.action)) {
+        throw invalidParameter("That is not something this invitation can be answered with.")
+      }
+
+      if (c.body.action === "add") await keepInvite(identity, text)
+      else if (c.body.action === "remove") await dropInvite(identity, text)
+      else await answerInvite(identity, text, c.body.action)
+      return json(c, 200, await describeInvite(identity, text))
     },
   ),
 

@@ -70,6 +70,12 @@ server chose, shown once and stored only as a SHA-256 hash.
 - **Scoped.** Each names the protocols it opens. A caller that names no protocol
   is only satisfied by an app password that opens all of them, so a protocol
   added later fails closed.
+- **One scope is never a default.** `calendar` opens the
+  [calendar's HTTP API](calendar.html#calendar-api), which can mail invitations
+  as the mailbox. It is included only when asked for by name, so a password
+  made for a phone does not carry it, and none that existed before it gained it.
+  That API in turn takes nothing but an app password with the scope: the
+  mailbox password is refused there on every mailbox, whatever its settings.
 - **Revocation is a delete.** It stops on every protocol at once. Changing the
   mailbox or account password deliberately leaves app passwords alone; disabling
   the mailbox or terminating the account stops them.
@@ -142,6 +148,53 @@ same private network. It is off by default because the safe case is the rarer
 one. Turning it on means a customer can point a webhook at your metadata service.
 
 Mailbox transfer sources use the same address checks, with a separate `TRANSFER_ALLOW_PRIVATE` switch that defaults to `false`. Transfers require verified TLS before credentials are sent. An authenticated SMTP relay also requires verified TLS; unauthenticated delivery to recipient MX servers retains opportunistic TLS for compatibility.
+
+## Calendars
+
+Calendars are reached four ways, and each is closed off separately.
+
+**By mail.** A meeting request is attacker-supplied like any other message.
+Nothing that merely arrives is put on a calendar. Mail changes one unattended
+in three cases only, each about an event already stored and each requiring the
+sender to pass SPF or DKIM aligned with the From address: an attendee's reply
+changes that attendee's own line, and a cancellation or an updated request is
+taken only from the event's stored organizer. A message in Junk is ignored.
+Each case has a forged twin in the test suite that must change nothing.
+
+**By CalDAV.** HTTP Basic through the same function as every mail protocol,
+never a cookie, so a DAV write cannot be made by cross-site request forgery.
+Another mailbox's path answers exactly as a missing one does. The XML parser
+refuses any DOCTYPE, so there are no entities to expand.
+
+**By the HTTP API.** A session cookie from the webmail, or an app password with
+the `calendar` scope over Basic, and never the mailbox password. A request that
+sends an `Authorization` header is judged on it alone. Every query is scoped to
+the mailbox in SQL, a field the API does not know is refused, and a change is
+conditional on the `etag` the caller read. See
+[Calendar API](calendar.html#calendar-api).
+
+**By a subscription.** The server fetches an address a user supplies, which is
+the request-forgery case above again. Each hop of a redirect goes through the
+same address checks, never from HTTPS down to HTTP, and
+`CALENDAR_FEED_ALLOW_PRIVATE` is off by default. The address is a credential
+for somebody else's calendar: it is encrypted at rest under its own key, is in
+no API response, and is kept out of error text.
+
+Text bound for an iCalendar property has its control characters stripped where
+the property is built, for the same reason header values are: a line break in a
+title would otherwise end the property and begin an injected one.
+
+**What it costs to read one is bounded too.** A calendar object is small and
+can be written to be expensive: a recurrence rule naming every second of every
+day, a time zone whose own rule does, a line with a hundred thousand
+parameters. Each was measured in seconds to hours of a single-threaded server
+before it was bounded, and the first arrives by mail from anyone. A rule is
+held to a budget of work rather than of results, a time zone's rule has to be
+the shape time zones have, and a message's calendar part is held to the limits
+of a stored object before anything is built from it. The same goes for
+storage: a mailbox's calendars have a byte limit, deletion records are not kept
+for ever, and one response holds a bounded amount. The limits are listed under
+[What is supported](calendar.html#what-is-supported).
 
 ## Browser sessions and resource limits
 

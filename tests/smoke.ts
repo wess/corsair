@@ -1576,6 +1576,37 @@ const run = async () => {
   const contactsAnon = await call("GET", "/api/mail/contacts?q=a")
   check("the webmail contacts search needs a mailbox session", contactsAnon.status === 401)
 
+  const caldavWellKnown = await fetch(`${BASE}/.well-known/caldav`, { redirect: "manual" })
+  check(
+    "/.well-known/caldav redirects to the DAV context path",
+    caldavWellKnown.status === 301 && caldavWellKnown.headers.get("location") === "/dav/",
+  )
+  check(
+    "the same OPTIONS answer names the calendar class",
+    (carddavOptions.headers.get("dav") ?? "").includes("calendar-access"),
+  )
+
+  const calendarsAnon = await call("GET", "/api/mail/calendars")
+  check("the webmail calendar list needs a mailbox session", calendarsAnon.status === 401)
+  const eventsAnon = await call(
+    "GET",
+    "/api/mail/calendar/events?start=2026-01-01T00:00:00Z&end=2026-02-01T00:00:00Z",
+  )
+  check("and so does its event list", eventsAnon.status === 401)
+
+  // A program's way in is an app password with the calendar scope. Anything
+  // else offered over Basic is refused, and answered with a challenge.
+  const calendarsBasic = await fetch(`${BASE}/api/mail/calendars`, {
+    headers: {
+      authorization: `Basic ${Buffer.from(`nobody@${domainName}:not-an-app-password`).toString("base64")}`,
+    },
+  })
+  check(
+    "the calendar API refuses a password over Basic, with a challenge",
+    calendarsBasic.status === 401 &&
+      /^Basic /.test(calendarsBasic.headers.get("www-authenticate") ?? ""),
+  )
+
   const autodiscover = await fetch(`${BASE}/autodiscover/autodiscover.xml`, {
     method: "POST",
     body: `<Request><EMailAddress>me@${domainName}</EMailAddress></Request>`,

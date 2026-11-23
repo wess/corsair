@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="light dark" />
+<title>Calendars (CalDAV) · Corsair</title>
+<meta name="description" content="Calendars hosted with the mailbox, synced to phones and desktop clients over CalDAV, shown in the webmail, wired to the invitations that arrive and leave by mail, and open to scripts through an API with its own credential." />
+<link rel="canonical" href="https://wess.io/corsair/docs/calendar.html" />
+<meta property="og:title" content="Calendars (CalDAV)" />
+<meta property="og:site_name" content="Corsair" />
+<meta property="og:description" content="Calendars hosted with the mailbox, synced to phones and desktop clients over CalDAV, shown in the webmail, wired to the invitations that arrive and leave by mail, and open to scripts through an API with its own credential." />
+<meta property="og:type" content="website" />
+<meta property="og:url" content="https://wess.io/corsair/docs/calendar.html" />
+<meta name="twitter:card" content="summary" />
+<link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+<link rel="stylesheet" href="../style.css" />
+<script>/* Applied before first paint so a chosen theme does not flash the other one. */
+try{var t=localStorage.getItem("corsair-theme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+</head>
+<body class="is-doc">
+<a class="skip" href="#content">Skip to content</a>
+<header class="masthead">
+  <a class="brand" href="../index.html"><svg class="mark" viewBox="0 0 44 44" aria-hidden="true" focusable="false">
+<ellipse cx="22" cy="22" rx="20" ry="8.5" />
+<ellipse cx="22" cy="22" rx="20" ry="8.5" transform="rotate(60 22 22)" />
+<ellipse cx="22" cy="22" rx="20" ry="8.5" transform="rotate(120 22 22)" />
+<circle class="nucleus" cx="22" cy="22" r="5" />
+</svg><span>Corsair</span></a>
+  <button class="menu" aria-expanded="false" aria-controls="site-nav" aria-label="Menu"><span></span><span></span><span></span></button>
+  <nav id="site-nav" class="masthead-nav">
+    <a href="./index.html" class="on">Docs</a><a href="./tutorials/index.html">Tutorials</a><a href="../faq.html">FAQ</a>
+    <a class="ghost" href="https://github.com/wess/corsair" rel="noopener">GitHub</a>
+    <button class="theme" type="button" aria-label="Switch between light and dark" title="Light or dark">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5.2" /><path d="M12 1.4v3.2M12 19.4v3.2M1.4 12h3.2M19.4 12h3.2M4.5 4.5l2.3 2.3M17.2 17.2l2.3 2.3M19.5 4.5l-2.3 2.3M6.8 17.2l-2.3 2.3" /></svg>
+    </button>
+    <a class="cta" href="/app">Control panel</a>
+  </nav>
+</header>
+<div id="content">
+<div class="docs-shell">
+<nav class="sidebar" aria-label="Documentation"><div class="side-group">
+<p class="side-label"><span class="side-num">01</span>Start here</p>
+<ul><li><a href="./index.html">Overview</a></li><li><a href="./introduction.html">Introduction</a></li><li><a href="./quickstart.html">Quickstart</a></li><li><a href="./concepts.html">Core concepts</a></li><li><a href="./prerequisites.html">Prerequisites</a></li></ul>
+</div>
+<div class="side-group">
+<p class="side-label"><span class="side-num">02</span>Tutorials</p>
+<ul><li><a href="./tutorials/index.html">All tutorials</a></li><li><a href="./tutorials/first-server.html">First server</a></li><li><a href="./tutorials/migrate-from-google.html">Migrate from Google</a></li><li><a href="./tutorials/household.html">Household setup</a></li><li><a href="./tutorials/filter-cookbook.html">Filter cookbook</a></li><li><a href="./tutorials/webhook-consumer.html">Webhook consumer</a></li><li><a href="./tutorials/backup-drill.html">Restore drill</a></li></ul>
+</div>
+<div class="side-group">
+<p class="side-label"><span class="side-num">03</span>Install and operate</p>
+<ul><li><a href="./installation.html">Installation</a></li><li><a href="./configuration.html">Configuration</a></li><li><a href="./dns-setup.html">DNS setup</a></li><li><a href="./tls.html">TLS</a></li><li><a href="./production-checklist.html">Go-live checklist</a></li><li><a href="./backups.html">Backups</a></li><li><a href="./monitoring.html">Monitoring</a></li><li><a href="./upgrading.html">Upgrading</a></li><li><a href="./scaling.html">Scaling</a></li><li><a href="./troubleshooting.html">Troubleshooting</a></li><li><a href="./security.html">Security</a></li></ul>
+</div>
+<div class="side-group">
+<p class="side-label"><span class="side-num">04</span>Using Corsair</p>
+<ul><li><a href="./control-panel.html">Control panel</a></li><li><a href="./domains.html">Domains</a></li><li><a href="./addresses.html">Addresses</a></li><li><a href="./client-setup.html">Client settings</a></li><li><a href="./webmail.html">Webmail</a></li><li><a href="./filters.html">Filters</a></li><li><a href="./transfers.html">Transfers</a></li><li><a href="./spam.html">Spam filtering</a></li><li><a href="./deliverability.html">Deliverability</a></li><li><a href="./sending.html">Sending API</a></li><li><a href="./webhooks.html">Event hooks</a></li><li><a href="./plans-billing.html">Plans and billing</a></li><li><a href="./agents.html">Agent email</a></li><li><a href="./agent-tools.html">Tools for agents</a></li></ul>
+</div>
+<div class="side-group">
+<p class="side-label"><span class="side-num">05</span>Reference</p>
+<ul><li><a href="./architecture.html">Architecture</a></li><li><a href="./api.html">HTTP API</a></li><li><a href="./smtp.html">SMTP</a></li><li><a href="./imap.html">IMAP</a></li><li><a href="./jmap.html">JMAP</a></li><li><a href="./pop3.html">POP3</a></li><li><a href="./contacts.html">Contacts (CardDAV)</a></li><li><a href="./calendar.html" class="active" aria-current="page">Calendars (CalDAV)</a></li><li><a href="./cli.html">Command line</a></li><li><a href="./database.html">Database</a></li><li><a href="./smtp-errors.html">SMTP errors</a></li><li><a href="./glossary.html">Glossary</a></li></ul>
+</div></nav>
+<main class="prose"><div class="page-head"><p class="eyebrow">Reference</p></div><h1 id="calendars-caldav">Calendars (CalDAV)</h1>
+<p>Every mailbox has calendars. Phones and desktop clients sync them over CalDAV (<a href="https://datatracker.ietf.org/doc/html/rfc4791" class="external" rel="noopener">RFC 4791</a>), the webmail shows the same rows, and invitations are handled where they actually travel: in the mail. An event made on your phone is in the webmail on reload, and a meeting request you accept in the webmail is on your phone at its next sync.</p>
+<p>There are four parts, and they are useful separately:</p>
+<ul><li><strong>Hosted calendars.</strong> As many as fifty per mailbox, each a CalDAV collection.</li><li><strong>Subscriptions.</strong> A read-only copy of a calendar kept somewhere else, by its iCalendar address. This is how a calendar at another provider shows up beside yours.</li><li><strong>Invitations.</strong> A meeting request in your inbox can be answered from the message, and an event you create with guests mails them one.</li><li><strong>An API.</strong> The same calendars over JSON for a script, with a credential that opens nothing else. See <a href="#calendar-api">Calendar API</a>.</li></ul>
+<p>CalDAV runs on the same HTTPS address as the panel and the webmail, under the same <code>/dav/</code> path as <a href="contacts.html">contacts</a>. There is no extra port.</p>
+<div class='table-wrap'><table><thead><tr>
+<th>Setting</th>
+<th>Value</th>
+</tr></thead><tbody>
+<tr>
+<td>Server</td>
+<td>the panel's hostname, e.g. <code>mail.example.com</code></td>
+</tr>
+<tr>
+<td>Path</td>
+<td><code>/dav/</code> (clients that follow <code>/.well-known/caldav</code> find it alone)</td>
+</tr>
+<tr>
+<td>Username</td>
+<td>the full email address</td>
+</tr>
+<tr>
+<td>Password</td>
+<td>the mailbox password, or an app password with the <strong>Contacts and calendars</strong> scope (<code>dav</code>)</td>
+</tr>
+</tbody></table></div>
+<h2 id="setting-up-a-client">Setting up a client<a class="anchor" href="#setting-up-a-client" aria-label="Link to this section">#</a></h2>
+<p>The webmail shows these values for the signed-in mailbox under <strong>Calendar → Sync a phone or computer</strong>.</p>
+<h3 id="iphone-and-ipad">iPhone and iPad<a class="anchor" href="#iphone-and-ipad" aria-label="Link to this section">#</a></h3>
+<p><strong>Settings → Calendar → Accounts → Add Account → Other → Add CalDAV Account.</strong></p>
+<ul><li><strong>Server</strong>: <code>mail.example.com</code></li><li><strong>User Name</strong>: you@example.com</li><li><strong>Password</strong>: your mailbox password</li></ul>
+<p>iOS finds the calendars through <code>/.well-known/caldav</code>. If it reports it cannot connect, open <strong>Advanced Settings</strong> and confirm <strong>Use SSL</strong> is on and the port is 443.</p>
+<h3 id="macos-calendar">macOS Calendar<a class="anchor" href="#macos-calendar" aria-label="Link to this section">#</a></h3>
+<p><strong>Calendar → Settings → Accounts → +</strong> (or <strong>System Settings → Internet Accounts → Add Other Account</strong>) <strong>→ CalDAV account</strong>. Choose <strong>Manual</strong> as the account type and enter the same three values as on iOS.</p>
+<h3 id="thunderbird">Thunderbird<a class="anchor" href="#thunderbird" aria-label="Link to this section">#</a></h3>
+<p><strong>Calendar → New Calendar → On the Network</strong>. Enter your email address as the username and <code>https://mail.example.com/dav/</code> as the location. Thunderbird lists the calendars it finds and asks for the mailbox password.</p>
+<h3 id="android-davx">Android (DAVx⁵)<a class="anchor" href="#android-davx" aria-label="Link to this section">#</a></h3>
+<p>One DAVx⁵ account syncs contacts and calendars both. <strong>+ → Login with URL and user name</strong>:</p>
+<ul><li><strong>Base URL</strong>: <code>https://mail.example.com/dav/</code></li><li><strong>User name</strong>: you@example.com</li><li><strong>Password</strong>: your mailbox password</li></ul>
+<h2 id="subscribing-to-a-calendar-kept-elsewhere">Subscribing to a calendar kept elsewhere<a class="anchor" href="#subscribing-to-a-calendar-kept-elsewhere" aria-label="Link to this section">#</a></h2>
+<p>In the webmail: <strong>Calendar → Add a calendar → Subscribe to one</strong>, and paste the calendar's iCalendar address. Every large calendar host publishes one per calendar, usually labelled a private or secret address in iCal format, under the calendar's sharing settings. A <code>webcal://</code> link works as it is.</p>
+<p>A subscription is a calendar like any other for reading: it is in the webmail, and it syncs to every CalDAV client the mailbox has, so adding it once reaches your phone as well. It is read-only everywhere. Events in it change where the calendar is published, and the copy here follows about once an hour.</p>
+<aside class="callout callout-note"><p class="callout-title"><span aria-hidden="true">◆</span>Why subscriptions, and not a sign-in to the other provider.</p><p>Reading a published feed needs no account with the other host, no OAuth client for whoever runs this server to register and keep approved, and no credential that could change anything. A two-way connection needs all three. For a self-hosted server that trade is a poor one, so it is not offered.</p></aside>
+<p><strong>The address is a credential.</strong> Whoever has it can read the calendar, so it is encrypted at rest, never returned by any API, and erased when you unsubscribe. The webmail shows the host it came from and nothing more.</p>
+<p><strong>A refresh that changes nothing writes nothing.</strong> Some hosts stamp every export with the time it was produced. Those stamps are pinned before comparing, so your phone does not re-download the whole calendar every hour.</p>
+<p>A feed that fails keeps its last good copy, and the reason is shown on the calendar in the webmail. A feed may be up to 5 MB and 20,000 entries. Each entry is stored with the time zone definitions it uses, so a feed that would come to more than 30 MB that way is refused rather than copied.</p>
+<p>Private and loopback addresses are refused unless the operator sets <code>CALENDAR_FEED_ALLOW_PRIVATE=true</code>; redirects are followed, each hop checked the same way, and never from HTTPS down to HTTP.</p>
+<h2 id="invitations">Invitations<a class="anchor" href="#invitations" aria-label="Link to this section">#</a></h2>
+<p>An invitation is a message with a calendar part (<a href="https://datatracker.ietf.org/doc/html/rfc6047" class="external" rel="noopener">RFC 6047</a>). The webmail reads that part and shows what it says on the message, with the actions that apply.</p>
+<p><strong>Answering one.</strong> Accept, Maybe or Decline does two things: your answer is mailed to the organizer, and the event goes on your default calendar with that answer recorded. The answer is sent first, so the calendar never says &quot;accepted&quot; about a reply that could not go. A declined event stays on the calendar, marked declined, so you can change your mind.</p>
+<p><strong>Nothing that merely arrives is added to a calendar.</strong> That is how calendar spam works wherever it is allowed. Mail may change a calendar with nobody at the keyboard in exactly three cases, each about an event that is already there and each requiring the sender to pass SPF or DKIM aligned with the From address:</p>
+<div class='table-wrap'><table><thead><tr>
+<th>Message</th>
+<th>Requires</th>
+<th>Effect</th>
+</tr></thead><tbody>
+<tr>
+<td>A reply</td>
+<td>The sender is an attendee of an event you organize</td>
+<td>That attendee's own answer is recorded</td>
+</tr>
+<tr>
+<td>A cancellation</td>
+<td>The sender is the event's organizer, and you are among those it tells</td>
+<td>The event is marked cancelled</td>
+</tr>
+<tr>
+<td>An updated request</td>
+<td>The sender is the event's organizer, it still names them as organizer, and it still invites you</td>
+<td>The event is replaced; a new time asks for your answer again</td>
+</tr>
+</tbody></table></div>
+<p>A message in Junk is ignored for all three, and so is one about an older version of the event than the calendar holds. A signature proves who wrote a message, not who sent it on: a cancellation addressed to somebody else, or the original request replayed after the event was cancelled, is as authentic as the day it was signed and changes nothing here.</p>
+<p><strong>The buttons on a message obey the same rule.</strong> When the event is already on your calendar, a message is offered as a way to change or remove it only if it comes from that event's organizer and is at least as new. A message that merely names the UID of an event you organize offers nothing.</p>
+<p><strong>Inviting people.</strong> An event created with guests, in the webmail or through the <a href="#calendar-api">API</a>, mails each one a request, signed with the domain's DKIM key and counted against the mailbox's daily sending limit like any other mail. Changing the time, the place or the recurrence sends an update and resets their answers; changing only the title or the notes does not. Removing a guest sends them a cancellation, and deleting the event sends one to everybody.</p>
+<aside class="callout callout-note"><p class="callout-title"><span aria-hidden="true">◆</span>Invitations from a phone.</p><p>Corsair is not a scheduling server in the sense of <a href="https://datatracker.ietf.org/doc/html/rfc6638" class="external" rel="noopener">RFC 6638</a>: there is no schedule inbox, and it does not send mail on behalf of an event a CalDAV client saves. A client that invites someone sends the invitation itself, through your mail account, which is what clients do against any server without that extension.</p></aside>
+<h2 id="what-is-supported">What is supported<a class="anchor" href="#what-is-supported" aria-label="Link to this section">#</a></h2>
+<ul><li><strong>Discovery</strong>: <code>/.well-known/caldav</code> redirects to <code>/dav/</code>; <code>current-user-principal</code>, <code>calendar-home-set</code> and <code>calendar-user-address-set</code> are answered so a client that only knows a hostname gets the rest of the way.</li><li><strong>MKCALENDAR</strong>, and the extended <code>MKCOL</code> some clients send instead, with a name, description, colour, order, default time zone and component set. <strong>PROPPATCH</strong> changes those afterwards, and <strong>DELETE</strong> removes a calendar and everything in it.</li><li><strong>PROPFIND</strong> at depth 0 and 1 on the principal, the home set, each calendar and each entry, including <code>getctag</code> and <code>sync-token</code>.</li><li><strong>REPORT</strong>: <code>calendar-query</code> with a time range, text matches on any property, and tests for a nested component; <code>calendar-multiget</code>; and <code>sync-collection</code> (<a href="https://datatracker.ietf.org/doc/html/rfc6578" class="external" rel="noopener">RFC 6578</a>), which reports deletions as well as changes.</li><li><strong>GET, PUT, DELETE</strong> with ETags. <code>If-Match</code> and <code>If-None-Match: *</code> are honoured, so a client editing a stale copy gets a 412 rather than overwriting a newer one.</li><li><strong>Events, tasks and journal entries</strong> (<code>VEVENT</code>, <code>VTODO</code>, <code>VJOURNAL</code>), up to <strong>1 MB</strong> each, one UID per entry and unique within its calendar. Entries are stored and served back byte for byte. A mailbox's calendars hold <strong>256 MB</strong> between them; past that a write that would add to it is a 507.</li><li><strong>Recurring events</strong>, including overridden and excluded instances. A time range is answered by expanding the rule, so a weekly meeting that started years ago is found in next week's window.</li><li><strong>Time zones</strong> by IANA name, by Windows name (what Exchange writes), and from the <code>VTIMEZONE</code> an entry carries when its zone has no other definition.</li></ul>
+<p>Some answers are bounded, and a client is told when it has reached one rather than given a short answer that looks complete:</p>
+<div class='table-wrap'><table><thead><tr>
+<th></th>
+<th></th>
+</tr></thead><tbody>
+<tr>
+<td>Requests</td>
+<td>60 a second per mailbox across <code>/dav/</code>. Past it, 429 with <code>Retry-After</code></td>
+</tr>
+<tr>
+<td>One response</td>
+<td>32 MB of entries' own text. A <code>calendar-query</code>, <code>sync-collection</code> or <code>PROPFIND</code> that asks for more is a 507 with <code>number-of-matches-within-limits</code>; in a <code>calendar-multiget</code> the entries that did not fit are each a 507, to be asked for again</td>
+</tr>
+<tr>
+<td><code>calendar-multiget</code></td>
+<td>5,000 names, each answered once however often it is named</td>
+</tr>
+<tr>
+<td><code>calendar-query</code></td>
+<td>5 seconds of matching, then the same 507. 40 filter tests</td>
+</tr>
+<tr>
+<td>Deleted entries</td>
+<td>Remembered for 90 days, and the 5,000 most recent per calendar. A <code>sync-token</code> older than that gets <code>valid-sync-token</code> (403) and the client syncs from the start</td>
+</tr>
+<tr>
+<td>Recurrence rules</td>
+<td>1,500 times of day. A rule that names more, or one that costs more to expand than a thousand years of a daily rule, is read as ending there</td>
+</tr>
+</tbody></table></div>
+<p>Clients that sync by etag and fetch what changed, which is all of the ones above, never meet the 32 MB limit.</p>
+<h2 id="what-is-not">What is not<a class="anchor" href="#what-is-not" aria-label="Link to this section">#</a></h2>
+<ul><li><strong>No scheduling extension.</strong> See the note above. Free-busy queries are not answered either.</li><li><strong>No sharing</strong> between mailboxes, and no delegation. Another mailbox's calendars are a 404, exactly like ones that do not exist.</li><li><strong>No two-way connection</strong> to a calendar hosted elsewhere. Subscriptions are read-only.</li><li><strong>Reminders are the client's.</strong> An alarm on an event is stored and synced, and each device fires its own. The server sends no reminder mail.</li><li><strong>A time range on tasks matches every task.</strong> The rules for placing a task in time turn on four optional properties; a client is handed all of them rather than risk hiding one.</li><li><strong>A range on one instance of a series is not split.</strong> &quot;This and following&quot; edits written by a client are stored and served, but the webmail offers &quot;this occurrence&quot; and &quot;the whole series&quot;.</li><li><strong>Alias, group, and agent addresses have no calendars</strong>, for the same reasons they have no address book.</li><li><strong>Not over JMAP.</strong> <code>urn:ietf:params:jmap:calendars</code> is not advertised.</li></ul>
+<h2 id="calendar-api">Calendar API<a class="anchor" href="#calendar-api" aria-label="Link to this section">#</a></h2>
+<p>The same calendars over JSON, for a script or an integration. The webmail is built on these routes, so everything it can do with a calendar a program can do too, and an event made here is on the phone at its next sync.</p>
+<figure class="code"><span class="code-lang">sh</span><pre><code>curl https://mail.example.com/api/mail/calendar/events \
+  -u you@example.com:abcd-efgh-jkmn-pqrs-tuvw \
+  -H 'content-type: application/json' \
+  -H 'idempotency-key: planning-2026-12-01' \
+  -d '{
+    &quot;summary&quot;: &quot;Planning&quot;,
+    &quot;start&quot;: &quot;2026-12-01T10:00&quot;,
+    &quot;end&quot;: &quot;2026-12-01T10:30&quot;,
+    &quot;timezone&quot;: &quot;Europe/Berlin&quot;,
+    &quot;attendees&quot;: [{ &quot;email&quot;: &quot;sam@example.net&quot; }]
+  }'</code></pre></figure>
+<h3 id="the-credential">The credential<a class="anchor" href="#the-credential" aria-label="Link to this section">#</a></h3>
+<p>HTTP Basic, with the full address as the username and an <a href="client-setup.html#app-passwords">app password</a> that has the <strong>Calendar API</strong> scope (<code>calendar</code>) as the password. Make one in the webmail's settings or on the address's App passwords tab in the panel.</p>
+<ul><li><strong>Never the mailbox password.</strong> It is refused here for every mailbox, with no setting to allow it. A script keeps its credential in a file, and for a mailbox that shares its owner's account password that would be the password to the panel.</li><li><strong>The scope is asked for by name.</strong> An app password made without choosing opens the mail protocols and not this API, and app passwords that existed before the scope did not gain it.</li><li><strong>It opens the routes in the table below and nothing else.</strong> Not mail, not contacts, not CalDAV, and not the route that makes more app passwords.</li><li><strong>It can send mail as the mailbox</strong>, because inviting people is mail. That is the reason the scope is separate. Invitations are DKIM-signed and count against the mailbox's daily sending limit like anything else it sends.</li><li><strong>Deleting the app password stops it at once</strong>, and so does disabling the mailbox. Changing the mailbox password does not.</li></ul>
+<p>Failed attempts count towards the same per-IP ban as the mail protocols, and an unknown address costs the same time to refuse as a wrong secret. A request that carries an <code>Authorization</code> header is judged on that header alone: it never falls back to a browser session that happens to be signed in. A browser on another site that tries to change anything is refused before authentication, and no response from this API may be cached.</p>
+<p>The webmail's own session cookie is the other way in, and is what the webmail uses. A 401 carries a <code>WWW-Authenticate</code> challenge only when credentials were sent.</p>
+<h3 id="limits">Limits<a class="anchor" href="#limits" aria-label="Link to this section">#</a></h3>
+<div class='table-wrap'><table><thead><tr>
+<th></th>
+<th></th>
+</tr></thead><tbody>
+<tr>
+<td>Requests</td>
+<td>30 a second per mailbox, shared with the webmail. A 429 carries <code>retry-after</code></td>
+</tr>
+<tr>
+<td>Calendars</td>
+<td>50 per mailbox, subscriptions included</td>
+</tr>
+<tr>
+<td>Entries</td>
+<td>20,000 per calendar, 1 MB each, 256 MB per mailbox</td>
+</tr>
+<tr>
+<td>Guests</td>
+<td>100 per event</td>
+</tr>
+<tr>
+<td>One listing</td>
+<td>400 days, 20,000 stored entries, 5,000 occurrences, and two seconds of work; past any of the last three <code>truncated</code> is true</td>
+</tr>
+<tr>
+<td>Subscription fetches</td>
+<td>One every 5 seconds per mailbox</td>
+</tr>
+<tr>
+<td><code>Idempotency-Key</code></td>
+<td>1 to 200 characters, remembered for 24 hours</td>
+</tr>
+</tbody></table></div>
+<h3 id="endpoints">Endpoints<a class="anchor" href="#endpoints" aria-label="Link to this section">#</a></h3>
+<div class='table-wrap'><table><thead><tr>
+<th>Method</th>
+<th>Path</th>
+<th>Does</th>
+</tr></thead><tbody>
+<tr>
+<td>GET</td>
+<td><code>/api/mail/calendars</code></td>
+<td>List the mailbox's calendars</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/mail/calendars</code></td>
+<td>Create one (<code>name</code>, <code>color</code>), or subscribe (<code>url</code>, optional <code>name</code>, <code>color</code>). 201</td>
+</tr>
+<tr>
+<td>PATCH</td>
+<td><code>/api/mail/calendars/:calendar_id</code></td>
+<td>Rename or recolour</td>
+</tr>
+<tr>
+<td>DELETE</td>
+<td><code>/api/mail/calendars/:calendar_id</code></td>
+<td>Delete with everything in it, or unsubscribe</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/mail/calendars/:calendar_id/refresh</code></td>
+<td>Fetch a subscription now</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/mail/calendar/events</code></td>
+<td>Everything between <code>start</code> and <code>end</code>, recurrences expanded. <code>calendar_id</code> narrows it to one calendar</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/mail/calendar/events</code></td>
+<td>Create an event. 201</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/mail/calendar/events/:event_id</code></td>
+<td>One event. <code>recurrence_id</code> picks an occurrence; <code>tz</code> is the zone to show it in when its own has no name</td>
+</tr>
+<tr>
+<td>PATCH</td>
+<td><code>/api/mail/calendar/events/:event_id</code></td>
+<td>Change it. <code>scope: &quot;one&quot;</code> with <code>recurrence_id</code> changes a single occurrence</td>
+</tr>
+<tr>
+<td>DELETE</td>
+<td><code>/api/mail/calendar/events/:event_id</code></td>
+<td>Remove it, or with <code>scope=one&amp;recurrence_id=</code> one occurrence</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/mail/calendar/events/:event_id/respond</code></td>
+<td>Answer an invitation already on the calendar: <code>status</code> is <code>accept</code>, <code>tentative</code> or <code>decline</code></td>
+</tr>
+</tbody></table></div>
+<p>Every id is scoped to the mailbox in the query itself. Another mailbox's calendar or event is a 404, exactly like one that does not exist, on every route and as a <code>calendar_id</code> in a body or a filter. Alias, group and agent addresses have no calendar and get a 403.</p>
+<p>Errors use <a href="api.html#errors">the API's one shape</a>. A body with a field these routes do not know is a 422 rather than a field quietly ignored, so <code>attendee</code> for <code>attendees</code> cannot make an event with no guests and report success.</p>
+<h3 id="calendars">Calendars<a class="anchor" href="#calendars" aria-label="Link to this section">#</a></h3>
+<figure class="code"><span class="code-lang">json</span><pre><code>{
+  &quot;object&quot;: &quot;calendar&quot;,
+  &quot;id&quot;: &quot;0c0e3a52-6d1b-4f6a-9d7e-2b9c1c2f7a10&quot;,
+  &quot;name&quot;: &quot;Work&quot;,
+  &quot;color&quot;: &quot;#2f6fed&quot;,
+  &quot;description&quot;: null,
+  &quot;default&quot;: false,
+  &quot;read_only&quot;: false,
+  &quot;subscription&quot;: null,
+  &quot;path&quot;: &quot;/dav/calendars/&lt;address id&gt;/&lt;name&gt;/&quot;
+}</code></pre></figure>
+<p><code>color</code> is <code>#RRGGBB</code> or <code>#RRGGBBAA</code>. <code>path</code> is where a CalDAV client finds the same calendar. A subscription has <code>read_only: true</code> and <code>subscription: { host, checked_at, error }</code>: the host the feed came from, never its address. The last calendar that can hold events cannot be deleted (409).</p>
+<p>Subscribing fetches the feed once before answering. An address that does not work is a 400 with the reason, and no calendar is left behind.</p>
+<h3 id="listing-events">Listing events<a class="anchor" href="#listing-events" aria-label="Link to this section">#</a></h3>
+<p><code>start</code> and <code>end</code> are ISO 8601 instants or dates, at most 400 days apart. Each entry in <code>data</code> is one occurrence, sorted by start:</p>
+<figure class="code"><span class="code-lang">json</span><pre><code>{
+  &quot;object&quot;: &quot;event&quot;,
+  &quot;id&quot;: &quot;5f0f8f0e-8d43-4d0b-a1b2-6a4f6a0f8d11&quot;,
+  &quot;calendar_id&quot;: &quot;0c0e3a52-6d1b-4f6a-9d7e-2b9c1c2f7a10&quot;,
+  &quot;uid&quot;: &quot;7b1c...@example.com&quot;,
+  &quot;summary&quot;: &quot;Planning&quot;,
+  &quot;location&quot;: &quot;&quot;,
+  &quot;status&quot;: &quot;confirmed&quot;,
+  &quot;my_status&quot;: null,
+  &quot;organizer&quot;: { &quot;email&quot;: &quot;you@example.com&quot;, &quot;name&quot;: &quot;You&quot;, &quot;me&quot;: true },
+  &quot;attendee_count&quot;: 1,
+  &quot;editable&quot;: true,
+  &quot;start&quot;: &quot;2026-12-01T09:00:00.000Z&quot;,
+  &quot;end&quot;: &quot;2026-12-01T09:30:00.000Z&quot;,
+  &quot;all_day&quot;: false,
+  &quot;recurrence_id&quot;: null,
+  &quot;recurring&quot;: false,
+  &quot;exception&quot;: false
+}</code></pre></figure>
+<p><code>start</code> and <code>end</code> are instants for a timed event, <code>YYYY-MM-DD</code> for an all-day one (with <code>end</code> exclusive), and a clock reading with no offset for an event that names no zone. <code>recurrence_id</code> identifies one occurrence of a series: pass it back to read, change or remove that occurrence alone. <code>my_status</code> is this mailbox's own answer when it is a guest. <code>editable</code> is false for a subscription and for somebody else's meeting, which can be answered or removed but not changed.</p>
+<h3 id="one-event">One event<a class="anchor" href="#one-event" aria-label="Link to this section">#</a></h3>
+<p>Reading one adds <code>etag</code>, <code>description</code>, <code>attendees</code> (each with <code>email</code>, <code>name</code> and <code>status</code>), <code>repeats</code> (the rule in words), <code>custom_recurrence</code>, and <code>form</code>: the event as the fields below, ready to edit and send back.</p>
+<h3 id="creating-and-changing">Creating and changing<a class="anchor" href="#creating-and-changing" aria-label="Link to this section">#</a></h3>
+<div class='table-wrap'><table><thead><tr>
+<th>Field</th>
+<th></th>
+</tr></thead><tbody>
+<tr>
+<td><code>summary</code>, <code>location</code>, <code>description</code></td>
+<td>Text. 500, 1,000 and 10,000 characters</td>
+</tr>
+<tr>
+<td><code>all_day</code></td>
+<td>Default false</td>
+</tr>
+<tr>
+<td><code>start</code>, <code>end</code></td>
+<td><code>YYYY-MM-DDTHH:MM</code> on the clock in <code>timezone</code>, or <code>YYYY-MM-DD</code> when all-day. <code>end</code> is exclusive</td>
+</tr>
+<tr>
+<td><code>timezone</code></td>
+<td>An IANA name such as <code>Europe/Berlin</code>. Required unless all-day</td>
+</tr>
+<tr>
+<td><code>recurrence</code></td>
+<td><code>null</code>, or <code>{ freq, interval, by_day, count, until }</code></td>
+</tr>
+<tr>
+<td><code>attendees</code></td>
+<td>Up to 100 of <code>{ email, name }</code></td>
+</tr>
+<tr>
+<td><code>alarm</code></td>
+<td>Minutes before the start, or <code>null</code></td>
+</tr>
+<tr>
+<td><code>calendar_id</code></td>
+<td>Which calendar. The default one when left out of a create; on a change, moves the event</td>
+</tr>
+<tr>
+<td><code>notify</code></td>
+<td>Default true. False saves the change and mails nobody about it</td>
+</tr>
+</tbody></table></div>
+<p><code>recurrence.freq</code> is <code>daily</code>, <code>weekly</code>, <code>monthly</code> or <code>yearly</code>; <code>by_day</code> is for weekly (<code>&quot;MO&quot;</code>, <code>&quot;TU&quot;</code>, …); <code>count</code> and <code>until</code> (<code>YYYY-MM-DD</code>, inclusive) end it, and a rule with neither runs on. An event that repeats in a way those fields cannot say, because another client wrote its rule, reports <code>custom_recurrence: true</code> and <code>&quot;keep&quot;</code> in place of the object. Sending <code>&quot;keep&quot;</code>, or leaving <code>recurrence</code> out, leaves the rule exactly as it was written.</p>
+<p><strong>A create needs only <code>start</code>, <code>end</code> and <code>timezone</code>.</strong> The mailbox is the organizer as soon as there is a guest.</p>
+<p><strong>A change leaves alone whatever it does not send.</strong> <code>{ &quot;summary&quot;: &quot;New title&quot; }</code> changes the title and nothing else. A field that is sent is the new value: <code>attendees</code> is the whole new list, and <code>[]</code> is nobody. When an event <em>is</em> comes as a set: <code>start</code> and <code>end</code> together, with <code>timezone</code> unless it is all-day. Sent apart they are a 400, because a clock reading means nothing without its zone.</p>
+<p>What a client other than this API wrote is kept as written. Times that come back unchanged are not restated, so renaming a series whose start another client wrote in UTC does not move it, and properties these fields have no word for are written back untouched.</p>
+<p><strong>Send the <code>etag</code> you read.</strong> With it, a change made on a phone in the meantime is a 409 instead of a silent overwrite. <code>PATCH</code> takes <code>etag</code> in the body and <code>DELETE</code> as a query parameter. Without it the check is against the copy the server read while handling the request, which protects nothing the caller saw.</p>
+<p><strong>Send an <code>Idempotency-Key</code> with a create.</strong> A caller that times out does not know whether the event was made. With the header, repeating the request answers with the event the first one made; without it a retry is a second event and a second invitation to every guest. The same key with a different body is a 409 (<code>invalid_idempotent_request</code>), and one still in progress is a 409 (<code>concurrent_idempotent_requests</code>). Keys belong to the mailbox that used them.</p>
+<p>Create, change and delete answers include <code>invitations: { sent, error }</code>. The event is saved even when its guests could not be mailed, and <code>error</code> says why: an unverified domain, or the day's sending limit. Which changes mail whom is under <a href="#invitations">Invitations</a>.</p>
+<h3 id="status-codes">Status codes<a class="anchor" href="#status-codes" aria-label="Link to this section">#</a></h3>
+<div class='table-wrap'><table><thead><tr>
+<th>Status</th>
+<th><code>name</code></th>
+<th>When</th>
+</tr></thead><tbody>
+<tr>
+<td>400</td>
+<td><code>invalid_parameter</code></td>
+<td>A date, zone, colour, feed address or rule that is not one; times sent apart; an edit that would make an event larger than 1 MB; an answer to an invitation that is not addressed to this mailbox</td>
+</tr>
+<tr>
+<td>400</td>
+<td><code>invalid_idempotency_key</code></td>
+<td>An <code>Idempotency-Key</code> that is empty or over 200 characters</td>
+</tr>
+<tr>
+<td>401</td>
+<td><code>unauthorized</code></td>
+<td>No credential, a wrong one, the mailbox password, an app password without the scope, or a banned address</td>
+</tr>
+<tr>
+<td>403</td>
+<td><code>forbidden</code></td>
+<td>A write to a subscription; a change to an event somebody else organizes; a mailbox with no calendar</td>
+</tr>
+<tr>
+<td>404</td>
+<td><code>not_found</code></td>
+<td>No such calendar, event or occurrence, or not this mailbox's</td>
+</tr>
+<tr>
+<td>409</td>
+<td><code>conflict</code></td>
+<td>A stale <code>etag</code>; the last calendar; a full calendar or mailbox; the calendar limit</td>
+</tr>
+<tr>
+<td>409</td>
+<td><code>invalid_idempotent_request</code>, <code>concurrent_idempotent_requests</code></td>
+<td>See above</td>
+</tr>
+<tr>
+<td>422</td>
+<td><code>validation_error</code></td>
+<td>A body that is not the shape above, including a field that is not in it</td>
+</tr>
+<tr>
+<td>429</td>
+<td><code>rate_limit_exceeded</code></td>
+<td>Too many requests, or a subscription fetched too soon after the last</td>
+</tr>
+</tbody></table></div>
+<h3 id="invitations-on-a-message">Invitations on a message<a class="anchor" href="#invitations-on-a-message" aria-label="Link to this section">#</a></h3>
+<p>The webmail has one more route, and it takes the webmail's session only: an app password with the calendar scope cannot read mail, so it cannot reach an invitation that is still in a message.</p>
+<div class='table-wrap'><table><thead><tr>
+<th>Method</th>
+<th>Path</th>
+<th>Does</th>
+</tr></thead><tbody>
+<tr>
+<td>POST</td>
+<td><code>/api/mail/messages/:message_id/invitation</code></td>
+<td>Act on the invitation a message carries: <code>action</code> is <code>accept</code>, <code>tentative</code>, <code>decline</code>, <code>add</code> or <code>remove</code></td>
+</tr>
+</tbody></table></div>
+<p><code>GET /api/mail/messages/:message_id</code> carries an <code>invitation</code> object when the message has a calendar part, with the event, whether this mailbox is invited, the copy on its calendar, and the <code>actions</code> that apply. Once an invitation is on the calendar, <code>respond</code> above answers it with either credential.</p>
+<h2 id="authentication-for-caldav">Authentication for CalDAV<a class="anchor" href="#authentication-for-caldav" aria-label="Link to this section">#</a></h2>
+<p>The same as <a href="contacts.html">contacts</a>: HTTP Basic through the code every mail protocol uses, so failed attempts count towards the same per-IP ban and app passwords work with the <code>dav</code> scope, which opens contacts and calendars both. The <code>calendar</code> scope is for the JSON API above and does not open CalDAV. A browser session cookie is never accepted on <code>/dav/</code>, and a browser on another site that tries a PUT or DELETE is refused before authentication.</p>
+<h2 id="dns-for-discovery-from-the-address-alone">DNS for discovery from the address alone<a class="anchor" href="#dns-for-discovery-from-the-address-alone" aria-label="Link to this section">#</a></h2>
+<p>Clients that start from <code>you@example.com</code> look for the CalDAV server under <code>example.com</code> (<a href="https://datatracker.ietf.org/doc/html/rfc6764" class="external" rel="noopener">RFC 6764</a>). If <code>example.com</code> is not served by Corsair, publish an SRV record pointing at it:</p>
+<figure class="code"><pre><code>_caldavs._tcp.example.com.  3600  IN  SRV  0 1 443 mail.example.com.
+_caldavs._tcp.example.com.  3600  IN  TXT  &quot;path=/dav/&quot;</code></pre></figure><nav class="pager"><a class="pager-prev" href="./contacts.html"><span>Previous</span><strong>Contacts (CardDAV)</strong></a><a class="pager-next" href="./cli.html"><span>Next</span><strong>Command line</strong></a></nav></main>
+<nav class="toc" aria-label="On this page"><p class="toc-title">On this page</p><ul><li class="toc-h2"><a href="#setting-up-a-client">Setting up a client</a></li><li class="toc-h3"><a href="#iphone-and-ipad">iPhone and iPad</a></li><li class="toc-h3"><a href="#macos-calendar">macOS Calendar</a></li><li class="toc-h3"><a href="#thunderbird">Thunderbird</a></li><li class="toc-h3"><a href="#android-davx">Android (DAVx⁵)</a></li><li class="toc-h2"><a href="#subscribing-to-a-calendar-kept-elsewhere">Subscribing to a calendar kept elsewhere</a></li><li class="toc-h2"><a href="#invitations">Invitations</a></li><li class="toc-h2"><a href="#what-is-supported">What is supported</a></li><li class="toc-h2"><a href="#what-is-not">What is not</a></li><li class="toc-h2"><a href="#calendar-api">Calendar API</a></li><li class="toc-h3"><a href="#the-credential">The credential</a></li><li class="toc-h3"><a href="#limits">Limits</a></li><li class="toc-h3"><a href="#endpoints">Endpoints</a></li><li class="toc-h3"><a href="#calendars">Calendars</a></li><li class="toc-h3"><a href="#listing-events">Listing events</a></li><li class="toc-h3"><a href="#one-event">One event</a></li><li class="toc-h3"><a href="#creating-and-changing">Creating and changing</a></li><li class="toc-h3"><a href="#status-codes">Status codes</a></li><li class="toc-h3"><a href="#invitations-on-a-message">Invitations on a message</a></li><li class="toc-h2"><a href="#authentication-for-caldav">Authentication for CalDAV</a></li><li class="toc-h2"><a href="#dns-for-discovery-from-the-address-alone">DNS for discovery from the address alone</a></li></ul></nav>
+</div>
+</div>
+<footer class="colophon">
+  <div class="colophon-burst"><svg class="starburst" viewBox="0 0 200 200" aria-hidden="true" focusable="false"><polygon points="100.0,2.0 104.3,78.4 123.0,44.6 112.2,81.7 169.3,30.7 118.3,87.8 155.4,77.0 121.6,95.7 198.0,100.0 121.6,104.3 155.4,123.0 118.3,112.2 169.3,169.3 112.2,118.3 123.0,155.4 104.3,121.6 100.0,198.0 95.7,121.6 77.0,155.4 87.8,118.3 30.7,169.3 81.7,112.2 44.6,123.0 78.4,104.3 2.0,100.0 78.4,95.7 44.6,77.0 81.7,87.8 30.7,30.7 87.8,81.7 77.0,44.6 95.7,78.4" /></svg></div>
+  <div class="colophon-grid">
+    <div class="colophon-brand">
+      <a class="brand" href="../index.html"><svg class="mark" viewBox="0 0 44 44" aria-hidden="true" focusable="false">
+<ellipse cx="22" cy="22" rx="20" ry="8.5" />
+<ellipse cx="22" cy="22" rx="20" ry="8.5" transform="rotate(60 22 22)" />
+<ellipse cx="22" cy="22" rx="20" ry="8.5" transform="rotate(120 22 22)" />
+<circle class="nucleus" cx="22" cy="22" r="5" />
+</svg><span>Corsair</span></a>
+      <p>Self-hostable email. SMTP, IMAP, POP3, JMAP, webmail, and a control panel in one process.</p>
+      <p class="plaque">MIT licensed · No telemetry</p>
+    </div>
+    <div>
+      <p class="colophon-label">Corsair</p>
+      <ul><li><a href="../index.html">Overview</a></li><li><a href="./introduction.html">What it is</a></li><li><a href="./architecture.html">Architecture</a></li><li><a href="../faq.html">Questions</a></li><li><a href="../contact.html">Contact</a></li></ul>
+    </div><div>
+      <p class="colophon-label">Documentation</p>
+      <ul><li><a href="./index.html">All documentation</a></li><li><a href="./quickstart.html">Quickstart</a></li><li><a href="./tutorials/index.html">Tutorials</a></li><li><a href="./configuration.html">Configuration</a></li><li><a href="./api.html">HTTP API</a></li><li><a href="./sending.html">Sending API</a></li><li><a href="./troubleshooting.html">Troubleshooting</a></li></ul>
+    </div><div>
+      <p class="colophon-label">Project</p>
+      <ul><li><a href="https://github.com/wess/corsair" rel="noopener">Source on GitHub</a></li><li><a href="https://github.com/wess/corsair/issues" rel="noopener">Issues</a></li><li><a href="https://github.com/wess/corsair/blob/main/LICENSE" rel="noopener">MIT license</a></li><li><a href="../policies/privacy.html">Privacy template</a></li><li><a href="../policies/acceptable-use.html">Acceptable use template</a></li></ul>
+    </div><div>
+      <p class="colophon-label">This service</p>
+      <ul><li><a href="../legal/terms.html">Terms of service</a></li><li><a href="../legal/privacy.html">Privacy policy</a></li></ul>
+    </div>
+  </div>
+</footer>
+<script src="../docs.js" defer></script>
+</body>
+</html>

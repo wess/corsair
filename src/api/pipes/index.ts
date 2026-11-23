@@ -4,9 +4,11 @@ import { assign, type Conn, isHttpError, json, type PipeFn, type Route } from "@
 import { type ResolvedAgent, resolveAgent } from "../../agents/index.ts"
 import { type Permission, resolveApiKey } from "../../apikeys/index.ts"
 import {
+  authenticateAddress,
   isBanned,
   type MailIdentity,
   type Principal,
+  recordAuthFailure,
   requireMailIdentity,
   requirePrincipal,
   resolveSession,
@@ -21,7 +23,9 @@ import {
   missingApiKey,
   rateLimitExceeded,
   restrictedApiKey,
+  unauthorized,
 } from "../../errors/index.ts"
+import { authResult } from "../../metrics/index.ts"
 import { type Entitlement, entitlementOf } from "../../plans/index.ts"
 import { users } from "../../schema/index.ts"
 import type { Sender } from "../../sending/index.ts"
@@ -177,6 +181,77 @@ export const mailed: readonly PipeFn[] = [mailAuth, mailLimit]
 
 export const identityOf = (conn: { assigns: unknown }): MailIdentity =>
   (conn.assigns as { identity: MailIdentity }).identity
+
+// calendar
+
+const CALENDAR_REALM = 'Basic realm="Corsair calendar", charset="UTF-8"'
+
+/**
+ * The challenge goes out only in answer to credentials that were sent. A
+ * browser shows its own sign-in box for any 401 that carries one, and the
+ * webmail calls these same routes: an expired session must end at the webmail's
+ * sign-in page, not at a native prompt asking for a password over Basic.
+ */
+const badCalendarCredentials = () =>
+  unauthorized("Those credentials do not open this mailbox's calendar.", {
+    "www-authenticate": CALENDAR_REALM,
+  })
+
+/** Longer than any address or app password; nothing past it is worth a query. */
+const MAX_CREDENTIAL = 1024
+
+const basicCredentials = (header: string): { username: string; password: string } | null => {
+  const encoded = header.match(/^Basic\s+([A-Za-z0-9+/=]+)\s*$/i)?.[1]
+  if (!encoded || encoded.length > MAX_CREDENTIAL) return null
+  const decoded = Buffer.from(encoded, "base64").toString("utf8")
+  const colon = decoded.indexOf(":")
+  if (colon <= 0) return null
+  return { username: decoded.slice(0, colon).trim(), password: decoded.slice(colon + 1) }
+}
+
+/**
+ * The calendar API has two callers: the webmail, with its session cookie, and
+ * a program, with an app password over HTTP Basic.
+ *
+ * A program's credential is an app password carrying the `calendar` scope and
+ * nothing else will do. `authenticateAddress` refuses the mailbox's own
+ * password for this protocol on every mailbox (`appPasswordOnly`), so a script
+ * never holds the password that signs into the webmail, or for a linked
+ * mailbox the panel. It goes through the same funnel as the mail protocols, so
+ * a disabled mailbox, a terminated account and the per-IP failure ban all
+ * apply, and an unknown address costs what a wrong secret does.
+ *
+ * An `Authorization` header is the whole answer when one is sent. It never
+ * falls through to the cookie: a revoked app password must not keep working
+ * from a machine that also has a browser signed in.
+ */
+const calendarAuth: PipeFn = async (conn) => {
+  const header = conn.headers.get("authorization")
+  if (header === null) {
+    const identity = await requireMailIdentity(conn.headers.get("cookie"))
+    return assign(conn, { identity })
+  }
+
+  const ip = ipOf(conn)
+  // Told nothing a wrong password is not told, and not counted again.
+  if (await isBanned(ip, "calendar")) throw badCalendarCredentials()
+
+  const credentials = basicCredentials(header)
+  const identity = credentials
+    ? await authenticateAddress(credentials.username, credentials.password, ip, "calendar")
+    : null
+  if (!identity) {
+    await recordAuthFailure(ip, "calendar", credentials?.username.slice(0, 320) ?? null).catch(
+      () => {},
+    )
+    throw badCalendarCredentials()
+  }
+  authResult("calendar", "ok")
+  return assign(conn, { identity })
+}
+
+/** Everything under `/api/mail/calendars` and `/api/mail/calendar/events`. */
+export const calendared: readonly PipeFn[] = [calendarAuth, mailLimit]
 
 export const authed: readonly PipeFn[] = [auth, rateLimit]
 export const authedWithPlan: readonly PipeFn[] = [auth, rateLimit, withPlan]

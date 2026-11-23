@@ -17,6 +17,7 @@ import { aligned, fromDomainOf, verifySignature } from "../../dkim/index.ts"
 import { activeDkimKey } from "../../domains/index.ts"
 import { emit } from "../../events/index.ts"
 import { queueId, uidValidity } from "../../ids/index.ts"
+import { receiveScheduling } from "../../invites/index.ts"
 import * as mime from "../../mime/index.ts"
 import { enqueue } from "../../outbound/index.ts"
 import { assertStorageAvailable, withinDailyLimit } from "../../plans/index.ts"
@@ -707,6 +708,19 @@ export const handleMessage = async (
       outcome = { code: 250, status: "accepted", detail: reportDetail ?? "Report address." }
     } else if (route.kind === "mailbox") {
       outcome = await deliverToMailbox(route, normalized, envelope, ctx, results, own)
+      // An attendee's answer, or the organizer changing a meeting that is
+      // already on this mailbox's calendar. Not awaited and never throwing, like
+      // `emit`: the mail is delivered whatever becomes of the calendar. Junk is
+      // left out, and `sender` is null unless SPF or DKIM vouches for the From.
+      if (outcome.code === 250 && !isJunk(own)) {
+        void receiveScheduling({
+          address: route.address,
+          email: `${route.address.local_part}@${route.domain.name}`,
+          raw: normalized,
+          parsed,
+          sender,
+        })
+      }
     } else if (route.kind === "forward") {
       outcome = await deliverToForward(route, normalized, envelope, ctx, results)
     } else {

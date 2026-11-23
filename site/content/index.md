@@ -1,6 +1,6 @@
 ---
 title: Corsair
-description: Self-hostable email hosting. SMTP, IMAP, POP3, JMAP, webmail, and a control panel in one Bun process backed by PostgreSQL.
+description: Self-hostable email hosting. SMTP, IMAP, POP3, JMAP, webmail, calendars and contacts, and a control panel in one Bun process backed by PostgreSQL.
 layout: home
 ---
 
@@ -164,6 +164,50 @@ await fetch("https://mail.example.com/api/emails", {
 </section>
 
 <section class="band band-tint">
+  <div class="band-inner split">
+    <div>
+      <p class="eyebrow">Calendars and contacts</p>
+      <h2>The calendar lives where the invitations arrive</h2>
+      <p>
+        Every mailbox has calendars and an address book. Phones and desktop clients sync
+        them over CalDAV and CardDAV from the same hostname as the mail, the webmail shows
+        the same rows, and a meeting request is answered from the message it came in.
+      </p>
+      <p>
+        A calendar kept with another provider is added by its iCalendar address and sits
+        beside yours, read-only. Nothing that merely arrives is put on a calendar: mail
+        changes an event only when the event is already there and the sender is
+        authenticated as its organizer or one of its guests.
+      </p>
+      <p>
+        Scripts get an HTTP API and a credential of their own. An app password scoped to
+        the calendar reads no mail, is never the mailbox password, and is revoked alone.
+      </p>
+      <p><a href="docs/calendar.html">Calendars and the calendar API →</a></p>
+    </div>
+    <div>
+```
+
+```sh
+curl https://mail.example.com/api/mail/calendar/events \
+  -u you@example.com:abcd-efgh-jkmn-pqrs-tuvw \
+  -H 'content-type: application/json' \
+  -H 'idempotency-key: planning-2026-12-01' \
+  -d '{
+    "summary": "Planning",
+    "start": "2026-12-01T10:00",
+    "end": "2026-12-01T10:30",
+    "timezone": "Europe/Berlin",
+    "attendees": [{ "email": "sam@example.net" }]
+  }'
+```
+
+```raw
+    </div>
+  </div>
+</section>
+
+<section class="band">
   <div class="band-inner">
     <div class="band-head">
       <p class="eyebrow">By the numbers</p>
@@ -171,7 +215,7 @@ await fetch("https://mail.example.com/api/emails", {
     </div>
     <div class="stats">
       <div class="stat"><span class="stat-value">1</span><span class="stat-label">Process</span></div>
-      <div class="stat"><span class="stat-value">5</span><span class="stat-label">Protocols</span></div>
+      <div class="stat"><span class="stat-value">7</span><span class="stat-label">Protocols</span></div>
       <div class="stat"><span class="stat-value">11</span><span class="stat-label">DNS records</span></div>
       <div class="stat"><span class="stat-value">2</span><span class="stat-label">Dependencies</span></div>
       <div class="stat"><span class="stat-value">0</span><span class="stat-label">Telemetry calls</span></div>
@@ -179,7 +223,7 @@ await fetch("https://mail.example.com/api/emails", {
   </div>
 </section>
 
-<section class="band">
+<section class="band band-tint">
   <div class="band-inner split">
     <div>
       <p class="eyebrow">Read this part first</p>
@@ -219,7 +263,7 @@ bun run dev
   </div>
 </section>
 
-<section class="band band-tint">
+<section class="band">
   <div class="band-inner">
     <div class="band-head">
       <p class="eyebrow">Documentation</p>
@@ -247,7 +291,8 @@ bun run dev
         <h3>Look it up</h3>
         <p>Every <a href="docs/configuration.html">environment variable</a>,
         <a href="docs/api.html">HTTP endpoint</a>,
-        <a href="docs/imap.html">IMAP command</a>, and
+        <a href="docs/imap.html">IMAP command</a>,
+        <a href="docs/calendar.html">calendar request</a>, and
         <a href="docs/smtp-errors.html">reply code</a>.</p>
       </article>
     </div>

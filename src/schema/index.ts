@@ -935,6 +935,71 @@ export const contacts = defineSchema("contacts", {
 export type AddressBook = RowOf<typeof addressBooks>
 export type Contact = RowOf<typeof contacts>
 
+// calendars
+
+/**
+ * One calendar of a mailbox, served over CalDAV and shown in the webmail.
+ *
+ * `sync_token` works exactly as an address book's does: every object write
+ * takes the next value under the row lock, so it is the ctag, the RFC 6578
+ * token, and what serialises writes within the calendar.
+ *
+ * A row with `feed_url_enc` is a subscription — a read-only copy of a feed kept
+ * somewhere else, refreshed by the worker. The address is a bearer credential
+ * for somebody's calendar, so only its host is kept in the clear.
+ */
+export const calendars = defineSchema("calendars", {
+  id: id(),
+  address_id: column.uuid().ref("addresses", "id"),
+  slug: column.text(),
+  name: column.text(),
+  color: column.text().nullable(),
+  description: column.text().nullable(),
+  timezone: column.text().nullable(),
+  components: column.json<string[]>().default(["VEVENT", "VTODO"]),
+  position: column.integer().default(0),
+  sync_token: column.bigint().default(1n),
+  sync_floor: column.bigint().default(0n),
+  bytes: column.bigint().default(0n),
+  feed_url_enc: column.text().nullable(),
+  feed_host: column.text().nullable(),
+  feed_etag: column.text().nullable(),
+  feed_checked_at: column.timestamp().nullable(),
+  feed_error: column.text().nullable(),
+  created_at: now(),
+})
+
+/**
+ * One calendar object resource: a VCALENDAR holding a single event (with any
+ * overrides of its instances), task, or journal entry. A deleted one stays as a
+ * tombstone so sync-collection can report it.
+ *
+ * `first_start` and `last_end` bound every occurrence and exist so a time-range
+ * query does not have to parse the whole calendar; the iCalendar text is the
+ * record and is served back verbatim.
+ */
+export const calendarObjects = defineSchema("calendar_objects", {
+  id: id(),
+  calendar_id: column.uuid().ref("calendars", "id"),
+  address_id: column.uuid().ref("addresses", "id"),
+  href: column.text(),
+  uid: column.text(),
+  etag: column.text(),
+  ical: column.text(),
+  size: column.integer(),
+  component: column.text(),
+  summary: column.text().nullable(),
+  first_start: column.timestamp().nullable(),
+  last_end: column.timestamp().nullable(),
+  modseq: column.bigint(),
+  created_at: now(),
+  updated_at: now(),
+  deleted_at: column.timestamp().nullable(),
+})
+
+export type Calendar = RowOf<typeof calendars>
+export type CalendarObject = RowOf<typeof calendarObjects>
+
 export type Tag = { name: string; value: string }
 
 /**
@@ -1140,6 +1205,8 @@ export const allSchemas = [
   authFailures,
   bans,
   bounces,
+  calendarObjects,
+  calendars,
   correspondents,
   contacts,
   deliveries,

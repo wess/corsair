@@ -49,8 +49,10 @@ export const conflict = (message: string) => err(409, "conflict", message)
 export const methodNotAllowed = () =>
   err(405, "method_not_allowed", "This endpoint does not support that HTTP method.")
 
-export const unauthorized = (message = "You must be signed in to perform this action.") =>
-  err(401, "unauthorized", message)
+export const unauthorized = (
+  message = "You must be signed in to perform this action.",
+  headers?: Record<string, string>,
+) => err(401, "unauthorized", message, headers)
 
 export const forbidden = (message = "You do not have access to that resource.") =>
   err(403, "forbidden", message)

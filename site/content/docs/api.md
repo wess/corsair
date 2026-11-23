@@ -15,8 +15,12 @@ out.
 The panel API authenticates with the same session cookie a browser gets. If you
 are automating against it, sign in and keep the cookie.
 
-The one exception is the [sending API](sending.html) under `/api/emails`, which
-takes an API key, so an application can send without holding a panel login.
+Two parts of it take a credential made for a program instead. The
+[sending API](sending.html) under `/api/emails` takes an API key, so an
+application can send without holding a panel login. The
+[calendar API](calendar.html#calendar-api) takes an app password scoped to the
+calendar, so a script can book a meeting without holding anything that reads
+mail.
 
 ## Authentication
 
@@ -36,8 +40,8 @@ revoked session stops working immediately, which a stateless token cannot do.
 
 :::note Two identities
 This is the **user** identity — the control-panel login that owns domains. The
-webmail and JMAP endpoints use the **address** identity instead, with its own
-cookie or HTTP Basic. See [Core concepts](concepts.html).
+webmail, calendar and JMAP endpoints use the **address** identity instead, with
+its own cookie or HTTP Basic. See [Core concepts](concepts.html).
 :::
 
 ## Errors
@@ -212,8 +216,10 @@ The API token posted to `dns/publish` is used for that one call and never stored
 
 `PATCH` takes `require_app_passwords` to refuse the mailbox password over the mail
 protocols; it is refused while the mailbox has no app passwords. Creating one
-takes a `name` and optional `scopes` (`imap`, `pop3`, `smtp`, `jmap`, `dav`,
-`sieve`; all by default). The webmail has the same three under
+takes a `name` and optional `scopes`: `imap`, `pop3`, `smtp`, `jmap`, `dav`
+(contacts and calendars over CardDAV and CalDAV) and `sieve`, all of those by
+default, and `calendar`, which opens the [calendar API](calendar.html#calendar-api)
+and is only ever included by name. The webmail has the same three under
 `/api/mail/app-passwords`, where creating one also requires `current_password`.
 
 ### Filters
@@ -402,6 +408,31 @@ The last six are for a mailbox that is a
 
 Message bodies are sanitised server-side before this endpoint returns them.
 
+### Calendar
+
+The **address** identity again, by either of two credentials: the webmail's
+cookie, or HTTP Basic with an app password that has the `calendar` scope. The
+mailbox password is never accepted over Basic here. Fields, limits and status
+codes are in [Calendar API](calendar.html#calendar-api).
+
+| Method | Path | Does |
+| --- | --- | --- |
+| GET | `/api/mail/calendars` | List the mailbox's calendars |
+| POST | `/api/mail/calendars` | Create one, or with `url` subscribe to one published elsewhere |
+| PATCH | `/api/mail/calendars/:calendar_id` | Rename or recolour |
+| DELETE | `/api/mail/calendars/:calendar_id` | Delete, or unsubscribe |
+| POST | `/api/mail/calendars/:calendar_id/refresh` | Fetch a subscription now |
+| GET | `/api/mail/calendar/events` | Everything between `start` and `end`, recurrences expanded |
+| POST | `/api/mail/calendar/events` | Create an event. Takes `Idempotency-Key` |
+| GET | `/api/mail/calendar/events/:event_id` | One event |
+| PATCH | `/api/mail/calendar/events/:event_id` | Change what is sent, conditional on `etag` |
+| DELETE | `/api/mail/calendar/events/:event_id` | Remove it, or one occurrence |
+| POST | `/api/mail/calendar/events/:event_id/respond` | Answer an invitation on the calendar |
+| POST | `/api/mail/messages/:message_id/invitation` | Act on the invitation a message carries. Webmail cookie only |
+
+An app password with the `calendar` scope reaches the first eleven and nothing
+else under `/api/mail`.
+
 ### Payment provider webhook
 
 | Method | Path | Does |
@@ -418,6 +449,8 @@ Reads the body verbatim and verifies the signature before parsing.
 | POST | `/jmap` | JMAP method calls |
 | GET | `/jmap/download/:accountId/:blobId/:name` | Blob download |
 | POST | `/jmap/upload/:accountId` | Blob upload |
+| * | `/dav/` | CardDAV and CalDAV. See [Contacts](contacts.html) and [Calendars](calendar.html) |
+| GET | `/.well-known/carddav`, `/.well-known/caldav` | Redirect to `/dav/` |
 | GET | `/mail/config-v1.1.xml` | Thunderbird autoconfig |
 | POST | `/autodiscover/autodiscover.xml` | Outlook autodiscover |
 | GET | `/.well-known/mta-sts.txt` | MTA-STS policy |

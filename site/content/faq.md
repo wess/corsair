@@ -42,6 +42,22 @@ If you would rather run something else, the IMAP and JMAP servers are standard.
 Roundcube and SnappyMail work against IMAP unchanged; any JMAP client can use
 the session resource at `/.well-known/jmap`.
 
+## Does it do calendars and contacts?
+
+Yes. Every mailbox has calendars and an address book, synced over CalDAV and
+CardDAV from the same hostname as the mail, so a phone needs one account for all
+three. The webmail shows the same calendars, and a meeting request is answered
+from the message it arrived in.
+
+A calendar kept with another provider is added by its iCalendar address and
+shows up beside yours, read-only. There is no sign-in to the other provider: a
+two-way connection would need an OAuth client that whoever runs the server
+registers and keeps approved, and a stored credential that can change things.
+
+Nothing that merely arrives is put on your calendar. Mail changes an event only
+when the event is already there and the sender is authenticated as its organizer
+or one of its guests. See [Calendars](docs/calendar.html).
+
 ## Does it support JMAP?
 
 Yes — RFC 8620 and RFC 8621. Session discovery, batched method calls with
@@ -94,6 +110,11 @@ session cookie, so anything the panel does is scriptable with `curl` after a
 
 Applications that only need to send mail use the [sending API](docs/sending.html)
 and a key instead, which is a separate credential with a much smaller reach.
+
+A script that only needs a calendar uses the
+[calendar API](docs/calendar.html#calendar-api) with an app password scoped to
+it. That credential reads no mail, is never the mailbox password, and is revoked
+by deleting it.
 
 ## Can an application send mail without a mailbox?
 

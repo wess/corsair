@@ -787,6 +787,12 @@ export type BuildInput = {
   inReplyTo?: string | null
   references?: string[]
   headers?: Record<string, string>
+  /**
+   * A scheduling message (RFC 6047). It goes in as an alternative body, typed
+   * with the method it carries: that is where a mail client looks for an
+   * invitation, and one sent only as an attachment is just a file.
+   */
+  calendar?: { method: string; content: string }
   /** A `contentId` makes the part inline, for `cid:` references from the HTML. */
   attachments?: {
     filename: string
@@ -822,7 +828,6 @@ export const buildMessage = (input: BuildInput): string => {
   header("MIME-Version", "1.0")
 
   const attachments = input.attachments ?? []
-  const hasAlternative = Boolean(input.text && input.html)
 
   const textPart = (): string[] => [
     "Content-Type: text/plain; charset=utf-8",
@@ -837,23 +842,28 @@ export const buildMessage = (input: BuildInput): string => {
     encodeQuotedPrintable(input.html ?? ""),
   ]
 
+  const calendarPart = (calendar: { method: string; content: string }): string[] => [
+    `Content-Type: text/calendar; charset=utf-8; method=${calendar.method.toUpperCase().replace(/[^A-Z]/g, "")}`,
+    "Content-Transfer-Encoding: base64",
+    "",
+    encodeBase64Lines(calendar.content),
+  ]
+
   const body: string[] = []
   const alt = boundary()
   const mixed = boundary()
 
   const inner = (): string[] => {
-    if (hasAlternative) {
-      return [
-        `Content-Type: multipart/alternative; boundary="${alt}"`,
-        "",
-        `--${alt}`,
-        ...textPart(),
-        `--${alt}`,
-        ...htmlPart(),
-        `--${alt}--`,
-      ]
-    }
-    return input.html ? htmlPart() : textPart()
+    const bodies = input.html && !input.text ? [htmlPart()] : [textPart()]
+    if (input.html && input.text) bodies.push(htmlPart())
+    if (input.calendar) bodies.push(calendarPart(input.calendar))
+    if (bodies.length === 1) return bodies[0] as string[]
+    return [
+      `Content-Type: multipart/alternative; boundary="${alt}"`,
+      "",
+      ...bodies.flatMap((part) => [`--${alt}`, ...part]),
+      `--${alt}--`,
+    ]
   }
 
   if (attachments.length === 0) {

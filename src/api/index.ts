@@ -2,8 +2,8 @@ import { withSecurityHeaders } from "@wess/atlas/security"
 import { type Route, router } from "@wess/atlas/server"
 import { challengeResponse } from "../acme/challenge/index.ts"
 import { assetResponse, buildClients, type ClientBundle } from "../bundle/index.ts"
-import { handleDav } from "../carddav/index.ts"
 import { config } from "../config/index.ts"
+import { handleDav } from "../dav/index.ts"
 import { errorBody, notFound } from "../errors/index.ts"
 import { checkOrigin, privateResponse } from "../httpguard/index.ts"
 import webmail from "../mail/index.html"
@@ -22,6 +22,7 @@ import { authRoutes } from "./routes/auth/index.ts"
 import { authReportRoutes } from "./routes/authreports/index.ts"
 import { autoconfigRoutes } from "./routes/autoconfig/index.ts"
 import { billingRoutes } from "./routes/billing/index.ts"
+import { calendarRoutes } from "./routes/calendar/index.ts"
 import { contactRoutes } from "./routes/contacts/index.ts"
 import { dashboardRoutes } from "./routes/dashboard/index.ts"
 import { domainRoutes } from "./routes/domains/index.ts"
@@ -83,6 +84,10 @@ export const allRoutes = (): Route[] => [
   // shadowed by anything matching `/api/mail/:something`.
   ...wrapAll(mailAdminRoutes),
   ...wrapAll(contactRoutes),
+  // `/api/mail/calendars` and `/api/mail/calendar/events`. Nothing in the
+  // webmail's own routes is a `/api/mail/:something` that could take them, but
+  // they sit with the contacts for the same reason those do.
+  ...wrapAll(calendarRoutes),
   ...wrapAll(webmailRoutes),
   ...wrapAll(webmailHostRoutes),
   ...wrapAll(jmapRoutes),

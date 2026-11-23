@@ -57,7 +57,7 @@ try{var t=localStorage.getItem("corsair-theme");if(t)document.documentElement.se
 </div>
 <div class="side-group">
 <p class="side-label"><span class="side-num">05</span>Reference</p>
-<ul><li><a href="./architecture.html">Architecture</a></li><li><a href="./api.html">HTTP API</a></li><li><a href="./smtp.html">SMTP</a></li><li><a href="./imap.html">IMAP</a></li><li><a href="./jmap.html">JMAP</a></li><li><a href="./pop3.html">POP3</a></li><li><a href="./contacts.html">Contacts (CardDAV)</a></li><li><a href="./cli.html">Command line</a></li><li><a href="./database.html">Database</a></li><li><a href="./smtp-errors.html">SMTP errors</a></li><li><a href="./glossary.html">Glossary</a></li></ul>
+<ul><li><a href="./architecture.html">Architecture</a></li><li><a href="./api.html">HTTP API</a></li><li><a href="./smtp.html">SMTP</a></li><li><a href="./imap.html">IMAP</a></li><li><a href="./jmap.html">JMAP</a></li><li><a href="./pop3.html">POP3</a></li><li><a href="./contacts.html">Contacts (CardDAV)</a></li><li><a href="./calendar.html">Calendars (CalDAV)</a></li><li><a href="./cli.html">Command line</a></li><li><a href="./database.html">Database</a></li><li><a href="./smtp-errors.html">SMTP errors</a></li><li><a href="./glossary.html">Glossary</a></li></ul>
 </div></nav>
 <main class="prose"><div class="page-head"><p class="eyebrow">Corsair manual</p></div><h1 id="documentation">Documentation</h1>
 <p>Corsair is a mail server and the control panel that manages it, in one process. This manual covers the whole of it: getting a copy running, getting mail to actually flow, keeping it healthy, and every protocol and endpoint it exposes.</p>
@@ -87,6 +87,10 @@ try{var t=localStorage.getItem("corsair-theme");if(t)document.documentElement.se
 <td><a href="sending.html">Sending API</a></td>
 </tr>
 <tr>
+<td>Sync a calendar to a phone, or script one</td>
+<td><a href="calendar.html">Calendars (CalDAV)</a></td>
+</tr>
+<tr>
 <td>Know what the host needs first</td>
 <td><a href="prerequisites.html">Prerequisites</a></td>
 </tr>
@@ -104,7 +108,7 @@ try{var t=localStorage.getItem("corsair-theme");if(t)document.documentElement.se
 <p><strong>Tutorials</strong> are start-to-finish builds. They tell you what to type and what you should see, and they end with something that works. Every one of them has been written against a real install, not sketched.</p>
 <p><strong>Install and operate</strong> is the reference an operator lives in: installation methods, every setting, TLS, backups, monitoring, upgrades, and what to do at three in the morning.</p>
 <p><strong>Using Corsair</strong> covers the product surface — domains, addresses, clients, filters, webmail, migrations, deliverability, the sending API, and event hooks.</p>
-<p><strong>Reference</strong> is exhaustive rather than narrative: the architecture, the HTTP API, each mail protocol's supported command set, the database schema, and the SMTP reply-code lookup.</p>
+<p><strong>Reference</strong> is exhaustive rather than narrative: the architecture, the HTTP API, each mail protocol's supported command set, contacts and calendars, the database schema, and the SMTP reply-code lookup.</p>
 <h2 id="what-corsair-will-not-do-for-you">What Corsair will not do for you<a class="anchor" href="#what-corsair-will-not-do-for-you" aria-label="Link to this section">#</a></h2>
 <p>Running a mail server is four things that are not software: a static IP with a matching PTR record, port 25 unblocked outbound, a real TLS certificate, and the ability to bind privileged ports. No amount of good code substitutes for any of them, and <a href="prerequisites.html">Prerequisites</a> says so at length before you spend an afternoon finding out.</p>
 <aside class="callout callout-tip"><p class="callout-title"><span aria-hidden="true">★</span>Reading order</p><p>Every page in this manual has previous and next links at the bottom, following the order in the sidebar. Read straight through and you will have covered the whole system.</p></aside>

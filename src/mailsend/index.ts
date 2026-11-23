@@ -24,6 +24,12 @@ export type MailboxSend = {
   text: string
   inReplyTo?: string | null
   references?: string[]
+  /**
+   * An invitation, an answer to one, or a cancellation. Sent as an alternative
+   * body and again as an attached `.ics`, because clients differ on which of the
+   * two they act on.
+   */
+  calendar?: { method: "REQUEST" | "REPLY" | "CANCEL"; content: string }
 }
 
 /**
@@ -79,6 +85,18 @@ export const sendFromMailbox = async (
     messageId,
     inReplyTo: input.inReplyTo ?? null,
     references: input.references,
+    ...(input.calendar
+      ? {
+          calendar: input.calendar,
+          attachments: [
+            {
+              filename: "invite.ics",
+              contentType: `application/ics; method=${input.calendar.method}`,
+              content: Buffer.from(input.calendar.content, "utf8"),
+            },
+          ],
+        }
+      : {}),
   })
 
   // Signed before anything is stored, so the copy in Sent is byte-identical to

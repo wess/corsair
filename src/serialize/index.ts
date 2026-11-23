@@ -6,13 +6,23 @@ import type {
   TlsResultRow,
   TlsTotals,
 } from "../authreports/index.ts"
+import { formOf, recurrenceOf } from "../calendars/form/index.ts"
 import { num } from "../db/index.ts"
+import {
+  type CalEvent,
+  type CalObject,
+  instantOf,
+  type Occurrence,
+  repeatText,
+} from "../ical/event/index.ts"
 import type { Entitlement, Usage } from "../plans/index.ts"
 import type {
   Address,
   Agent,
   ApiKey,
   AppPassword,
+  Calendar,
+  CalendarObject,
   Contact,
   DkimKey,
   DmarcReport,
@@ -382,6 +392,144 @@ export const contactObject = (row: Contact) => ({
   emails: row.emails ?? [],
   updated_at: row.updated_at.toISOString(),
 })
+
+// calendars
+
+/**
+ * A calendar as the webmail lists it. A subscription says where it comes from
+ * by host alone: the feed's address is a credential and has no field here.
+ */
+export const calendarObject = (row: Calendar) => ({
+  object: "calendar" as const,
+  id: row.id,
+  name: row.name,
+  color: row.color,
+  description: row.description,
+  default: row.slug === "default",
+  read_only: row.feed_url_enc !== null,
+  subscription:
+    row.feed_url_enc !== null
+      ? {
+          host: row.feed_host,
+          checked_at: row.feed_checked_at?.toISOString() ?? null,
+          error: row.feed_error,
+        }
+      : null,
+  /** Where a CalDAV client finds this calendar, relative to the server. */
+  path: `/dav/calendars/${row.address_id}/${encodeURIComponent(row.slug)}/`,
+})
+
+type EventContext = {
+  /** The mailbox's own address, for "is this mine" and "what did I answer". */
+  me: string
+  /** The calendar is a subscription. */
+  readOnly: boolean
+}
+
+const occurrenceTimes = (occurrence: Occurrence) => {
+  // A date for an all-day event and a clock reading for a floating one: neither
+  // names an instant, and handing the browser one would let it shift them.
+  const stamp = (ms: number): string =>
+    occurrence.allDay
+      ? new Date(ms).toISOString().slice(0, 10)
+      : occurrence.floating
+        ? new Date(ms).toISOString().slice(0, 19)
+        : new Date(ms).toISOString()
+  return { start: stamp(occurrence.start), end: stamp(occurrence.end), all_day: occurrence.allDay }
+}
+
+const eventFields = (
+  stored: Pick<CalendarObject, "id" | "calendar_id">,
+  event: CalEvent,
+  ctx: EventContext,
+) => {
+  const mine = event.attendees.find((a) => a.email === ctx.me)
+  return {
+    object: "event" as const,
+    id: stored.id,
+    calendar_id: stored.calendar_id,
+    uid: event.uid,
+    summary: event.summary || "(no title)",
+    location: event.location,
+    status:
+      event.status === "CANCELLED"
+        ? ("cancelled" as const)
+        : event.status === "TENTATIVE"
+          ? ("tentative" as const)
+          : ("confirmed" as const),
+    my_status: mine ? mine.status.toLowerCase() : null,
+    organizer: event.organizer
+      ? { ...event.organizer, me: event.organizer.email === ctx.me }
+      : null,
+    attendee_count: event.attendees.length,
+    // Somebody else's meeting can be answered or taken off the calendar, but
+    // what it says is the organizer's to change.
+    editable: !ctx.readOnly && (!event.organizer || event.organizer.email === ctx.me),
+  }
+}
+
+/** One thing on the calendar grid. */
+export const occurrenceObject = (
+  stored: Pick<CalendarObject, "id" | "calendar_id">,
+  occurrence: Occurrence,
+  ctx: EventContext,
+) => ({
+  ...eventFields(stored, occurrence.event, ctx),
+  ...occurrenceTimes(occurrence),
+  recurrence_id: occurrence.recurrenceId,
+  recurring: occurrence.recurrenceId !== null,
+  exception: occurrence.event.recurrenceId !== null,
+})
+
+/**
+ * An event opened to read or edit: `form` is what the editor shows, for the
+ * whole series or for the one occurrence asked about.
+ */
+export const eventObject = (
+  stored: CalendarObject,
+  object: CalObject,
+  event: CalEvent,
+  ctx: EventContext & {
+    viewerZone: string | null
+    instance: { id: string; start: number; end: number } | null
+  },
+) => {
+  const master = object.master
+  const series = master !== null && (master.rule !== null || master.rdates.length > 0)
+  const menu = master ? recurrenceOf(master) : null
+  const at = event.recurrenceId ? null : ctx.instance
+  const form = formOf(event, ctx.viewerZone, at)
+  return {
+    ...eventFields(stored, event, ctx),
+    // When it is, in the same form the grid gets: an instant, a date, or a
+    // clock reading. The form's times are for editing; these are for showing.
+    ...occurrenceTimes({
+      event,
+      start: instantOf({ ...event.start, wall: at?.start ?? event.start.wall }, event.zone),
+      end: instantOf({ ...event.end, wall: at?.end ?? event.end.wall }, event.endZone),
+      allDay: event.start.date,
+      floating: !event.start.date && !event.zone,
+      recurrenceId: null,
+    }),
+    etag: stored.etag,
+    description: event.description,
+    attendees: event.attendees.map((a) => ({
+      email: a.email,
+      name: a.name,
+      status: a.status.toLowerCase(),
+    })),
+    recurring: series,
+    repeats: master ? repeatText(master) : null,
+    /** The series repeats in a way the editor's menu cannot say; it is kept as written. */
+    custom_recurrence: series && menu === null,
+    recurrence_id: ctx.instance?.id ?? null,
+    exception: event.recurrenceId !== null,
+    form: {
+      ...form,
+      recurrence: ctx.instance ? null : series ? (menu ?? ("keep" as const)) : null,
+    },
+  }
+}
 
 // authentication reports
 

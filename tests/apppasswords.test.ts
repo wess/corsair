@@ -4,7 +4,9 @@ import { createAddress, setPassword } from "../src/addresses/index.ts"
 import { createAgent } from "../src/agents/index.ts"
 import { buildFetch } from "../src/api/index.ts"
 import {
+  APP_PASSWORD_SCOPES,
   createAppPassword,
+  DEFAULT_APP_PASSWORD_SCOPES,
   deleteAppPassword,
   generateAppPassword,
   normalizeAppPassword,
@@ -231,9 +233,45 @@ describe("scopes", () => {
 
   test("a caller that names no protocol needs an unrestricted one", async () => {
     const restricted = await createAppPassword({ address: family, name: "R", scopes: ["imap"] })
-    const full = await createAppPassword({ address: family, name: "F" })
+    const full = await createAppPassword({
+      address: family,
+      name: "F",
+      scopes: [...APP_PASSWORD_SCOPES],
+    })
     expect(await authenticateAddress(`family@${zone}`, restricted.password)).toBeNull()
     expect(await authenticateAddress(`family@${zone}`, full.password)).not.toBeNull()
+  })
+
+  test("one made without choosing opens the mail protocols and not the calendar API", async () => {
+    const { appPassword, password } = await createAppPassword({ address: family, name: "Default" })
+    expect(appPassword.scopes).toEqual([...DEFAULT_APP_PASSWORD_SCOPES])
+    expect(appPassword.scopes).not.toContain("calendar")
+    expect(await authenticateAddress(`family@${zone}`, password, undefined, "imap")).not.toBeNull()
+    expect(await authenticateAddress(`family@${zone}`, password, undefined, "dav")).not.toBeNull()
+    expect(await authenticateAddress(`family@${zone}`, password, undefined, "calendar")).toBeNull()
+    // and so is not "everything" to a caller that forgot to say what it is
+    expect(await authenticateAddress(`family@${zone}`, password)).toBeNull()
+  })
+
+  test("the calendar API takes an app password with its scope and never the mailbox password", async () => {
+    const { password } = await createAppPassword({
+      address: family,
+      name: "Booking script",
+      scopes: ["calendar"],
+    })
+    expect(
+      await authenticateAddress(`family@${zone}`, password, undefined, "calendar"),
+    ).not.toBeNull()
+    // it opens nothing else
+    expect(await authenticateAddress(`family@${zone}`, password, undefined, "imap")).toBeNull()
+    expect(await authenticateAddress(`family@${zone}`, password, undefined, "dav")).toBeNull()
+    // the real password works for IMAP on this mailbox, and still not here
+    expect(
+      await authenticateAddress(`family@${zone}`, MAILBOX_PASSWORD, undefined, "imap"),
+    ).not.toBeNull()
+    expect(
+      await authenticateAddress(`family@${zone}`, MAILBOX_PASSWORD, undefined, "calendar"),
+    ).toBeNull()
   })
 
   test("are stored in a fixed order without duplicates", async () => {

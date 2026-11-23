@@ -296,6 +296,7 @@ are what they are.
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `TRANSFER_ALLOW_PRIVATE` | `false` | Allow transfer sources on a trusted private network; verified TLS is still required |
+| `CALENDAR_FEED_ALLOW_PRIVATE` | `false` | Allow [subscribed calendars](calendar.html) to be fetched from private and loopback addresses |
 
 ## Webhooks
 

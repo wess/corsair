@@ -247,6 +247,11 @@ export const config = defineConfig({
   // consumers on the same private network can opt back in.
   webhookAllowPrivate: env("WEBHOOK_ALLOW_PRIVATE", { parse: bool, default: "false" }),
   transferAllowPrivate: env("TRANSFER_ALLOW_PRIVATE", { parse: bool, default: "false" }),
+  // A subscribed calendar's address is typed in by a mailbox user and fetched
+  // by this server on a timer. Its own switch, for the same reason the transfer
+  // one is separate: opting webhooks in to a private network says nothing about
+  // what mailbox users should be able to make this server read.
+  calendarFeedAllowPrivate: env("CALENDAR_FEED_ALLOW_PRIVATE", { parse: bool, default: "false" }),
 
   rateLimitPerSecond: env("RATE_LIMIT_PER_SECOND", { parse: Number, default: "10" }),
   // 25 MB, the limit the large providers apply to what they will accept. The

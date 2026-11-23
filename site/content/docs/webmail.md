@@ -195,6 +195,24 @@ Uploads are bounded by `MAX_MESSAGE_BYTES` (25 MB by default), which is the wire
 size after encoding. Base64 costs about a third, so a 25 MB limit is roughly an
 18 MB attachment.
 
+## Calendar
+
+**Calendar** in the sidebar opens the mailbox's [calendars](calendar.html) as a
+month, a week, or a list. Events can be made, moved and deleted there, one
+occurrence of a series or all of it, and guests added to an event are mailed an
+invitation.
+
+A message that carries an invitation shows it above the body, with **Accept**,
+**Maybe** and **Decline**. Answering mails the organizer and puts the event on
+the calendar; opening the message does neither.
+
+**Add a calendar** makes a new one or subscribes to one published elsewhere, and
+**Sync a phone or computer** shows what to enter on a device.
+
+Where you are is in the address: `/webmail/calendar/week/2026-11-23` is that
+week, and an open event adds its id. Back, forward and reload all return to the
+same view, and an event can be bookmarked.
+
 ## Using something else instead
 
 The IMAP and JMAP servers are standard. Roundcube, SnappyMail, and any JMAP
@@ -206,8 +224,9 @@ without a second thing to deploy. It is not trying to be Roundcube.
 
 ## What it deliberately does not have
 
-**No calendar.** There is no CalDAV server. Contacts are an address book shared
-with [CardDAV](contacts.html), used for recipient autocomplete.
+**No second copy of anything.** The [calendar](calendar.html) and the
+[address book](contacts.html) are the same rows CalDAV and CardDAV serve, so
+there is nothing to keep in step between the webmail and a phone.
 
 **No conversation threading beyond `thread_id`.** Messages carry a thread id and
 the API exposes it; the client lists messages rather than collapsing threads.

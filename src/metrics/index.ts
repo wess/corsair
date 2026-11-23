@@ -185,7 +185,7 @@ export const CONTENT_TYPE = "text/plain; version=0.0.4; charset=utf-8"
 const pick = (set: readonly string[], value: string | undefined): string =>
   set.includes(value ?? "") ? (value as string) : "other"
 
-const PROTOCOLS = ["smtp", "imap", "pop3", "jmap", "panel", "webmail"]
+const PROTOCOLS = ["smtp", "imap", "pop3", "jmap", "dav", "calendar", "panel", "webmail"]
 const IMAP_COMMANDS = [
   "CAPABILITY",
   "NOOP",

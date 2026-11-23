@@ -123,6 +123,27 @@ none at all.
 `subscriptions.cancel_at_period_end` rather than an immediate delete: a cancelled
 subscription keeps serving mail until the period it was paid for runs out.
 
+## Calendars
+
+| Table | Holds |
+| --- | --- |
+| `calendars` | A mailbox's calendars, and the subscriptions among them |
+| `calendar_objects` | One event, task or journal entry per row, as the client wrote it |
+
+`calendar_objects.ical` is the text a client stored, served back byte for byte.
+`first_start` and `last_end` only narrow a time-range query; a recurring entry
+is found by expanding its rule, and `last_end` is NULL for a series with no end.
+
+A calendar's `sync_token` advances with every write in it, in the same
+transaction, and stamps the row written (`modseq`). A deleted entry stays as a
+tombstone (`deleted_at` set, `ical` emptied) so a syncing client learns it went.
+
+`calendars.feed_url_enc` is a subscription's address, **encrypted**. It is the
+one stored credential of its kind, because a refresh that repeats cannot work
+without it; see [Calendars](calendar.html#subscribing-to-a-calendar-kept-elsewhere).
+
+Both tables are in Postgres, so `pg_dump` is their whole backup.
+
 ## Operations
 
 | Table | Holds |
@@ -134,8 +155,8 @@ subscription keeps serving mail until the period it was paid for runs out.
 | `auth_failures` | Failed sign-ins, for banning |
 | `bans` | Blocked IPs |
 
-`jobs.kind` is `domain.verify`, `transfer.run`, `quota.recompute`, or
-`retention.sweep`.
+`jobs.kind` includes `domain.verify`, `transfer.run`, `quota.recompute`,
+`retention.sweep`, and `calendar.feeds`, which refreshes subscribed calendars.
 
 `transfers` holds the source password **encrypted**, and erases it the moment the
 transfer reaches a terminal state. It is someone else's credential.

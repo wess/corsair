@@ -70,6 +70,46 @@ sudo ss -lntp | grep bun            # every listener came back
 curl -sf localhost:3000/api/plans   # the API answers
 ```
 
+## Upgrading to 0.5
+
+Calendars. Run the migration before restarting; nothing else needs action, but
+read the two items about app passwords.
+
+- **One migration**, `20261123000027_calendars`. Additive, with a `down.sql`.
+  It adds `calendars` and `calendar_objects`. A mailbox gets its first calendar
+  when something first asks for one, so there is no backfill.
+- **An app password with the contacts scope now opens calendars too.** CalDAV
+  is served from the same `/dav/` tree behind the same `dav` scope, which the
+  panel now labels **Contacts and calendars**. A password made for a phone's
+  address book can read and write that mailbox's calendars from this release
+  on. There was no calendar data before the upgrade for it to reach.
+- **A new scope, `calendar`, is never added by default.** It opens the
+  [calendar's HTTP API](calendar.html#calendar-api). Existing app passwords do
+  not have it, and a new one gets it only when it is ticked or named.
+- **Failed DAV sign-ins are recorded as `dav`**, not `carddav`, in
+  `auth_failures` and in the `protocol` label of `corsair_auth_attempts_total`.
+  Adjust an alert or a query that matched the old name.
+- **The worker runs one more job**, `calendar.feeds`, every fifteen minutes. It
+  fetches subscribed calendars that are due, so the server makes outbound HTTPS
+  requests to addresses users supply. They pass the same address checks as
+  webhooks. The retention sweep also drops calendar deletion records older than
+  ninety days.
+- **`/dav/` is now limited to 60 requests a second per mailbox**, contacts
+  included, and a CardDAV multiget to 1,000 cards. No client syncing normally
+  is near either.
+
+| Feature | Default | Where |
+| --- | --- | --- |
+| CalDAV at `/dav/` | On, with the panel's HTTPS listener | [Calendars](calendar.html) |
+| Calendar in the webmail | On for every mailbox that has an address book | [Webmail](webmail.html#calendar) |
+| Invitations by mail | On. Mail never adds an event by itself | [Invitations](calendar.html#invitations) |
+| Subscribed calendars | On. Private and loopback addresses refused (`CALENDAR_FEED_ALLOW_PRIVATE=false`) | [Subscriptions](calendar.html#subscribing-to-a-calendar-kept-elsewhere) |
+| Calendar API | On. Reached only by the webmail's session or an app password with the `calendar` scope | [Calendar API](calendar.html#calendar-api) |
+
+If a reverse proxy in front of the HTTP port allows a fixed list of methods, add
+`MKCALENDAR` beside the ones CardDAV already needed (`PROPFIND`, `PROPPATCH`,
+`REPORT`, `MKCOL`).
+
 ## Upgrading to 0.4
 
 Nothing here needs action to keep running, but read the first two items.

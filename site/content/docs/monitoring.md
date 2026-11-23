@@ -275,7 +275,7 @@ stays small however much mail you handle.
 | `corsair_queue_depth` | `status` (`queued`, `deferred`, `sending`) | Deliveries waiting, read at scrape time |
 | `corsair_queue_oldest_age_seconds` | | Age of the oldest queued or deferred delivery |
 | `corsair_queue_overdue_age_seconds` | | How long the longest-waiting due delivery has been due |
-| `corsair_auth_attempts_total` | `protocol`, `result` (`ok`, `fail`, `banned`) | Logins |
+| `corsair_auth_attempts_total` | `protocol`, `result` (`ok`, `fail`, `banned`) | Logins. `protocol` includes `dav` (CardDAV and CalDAV) and `calendar` (the calendar API) |
 | `corsair_bans_active` | | IPs currently banned |
 | `corsair_connections_active` | `protocol` (`imap`, `pop3`) | Open client connections |
 | `corsair_commands_total` | `protocol`, `command` | Protocol commands; unknown names are `other` |

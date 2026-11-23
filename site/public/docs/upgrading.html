@@ -57,7 +57,7 @@ try{var t=localStorage.getItem("corsair-theme");if(t)document.documentElement.se
 </div>
 <div class="side-group">
 <p class="side-label"><span class="side-num">05</span>Reference</p>
-<ul><li><a href="./architecture.html">Architecture</a></li><li><a href="./api.html">HTTP API</a></li><li><a href="./smtp.html">SMTP</a></li><li><a href="./imap.html">IMAP</a></li><li><a href="./jmap.html">JMAP</a></li><li><a href="./pop3.html">POP3</a></li><li><a href="./contacts.html">Contacts (CardDAV)</a></li><li><a href="./cli.html">Command line</a></li><li><a href="./database.html">Database</a></li><li><a href="./smtp-errors.html">SMTP errors</a></li><li><a href="./glossary.html">Glossary</a></li></ul>
+<ul><li><a href="./architecture.html">Architecture</a></li><li><a href="./api.html">HTTP API</a></li><li><a href="./smtp.html">SMTP</a></li><li><a href="./imap.html">IMAP</a></li><li><a href="./jmap.html">JMAP</a></li><li><a href="./pop3.html">POP3</a></li><li><a href="./contacts.html">Contacts (CardDAV)</a></li><li><a href="./calendar.html">Calendars (CalDAV)</a></li><li><a href="./cli.html">Command line</a></li><li><a href="./database.html">Database</a></li><li><a href="./smtp-errors.html">SMTP errors</a></li><li><a href="./glossary.html">Glossary</a></li></ul>
 </div></nav>
 <main class="prose"><div class="page-head"><p class="eyebrow">Install and operate</p></div><h1 id="upgrading">Upgrading</h1>
 <p>The sequence is pull, install, migrate, restart. The order matters and the migration step is the one that can hurt.</p>
@@ -85,6 +85,41 @@ sudo -u corsair bun scripts/migrate.ts up</code></pre></figure>
 <figure class="code"><span class="code-lang">sh</span><pre><code>systemctl status corsair
 sudo ss -lntp | grep bun            # every listener came back
 curl -sf localhost:3000/api/plans   # the API answers</code></pre></figure>
+<h2 id="upgrading-to-0-5">Upgrading to 0.5<a class="anchor" href="#upgrading-to-0-5" aria-label="Link to this section">#</a></h2>
+<p>Calendars. Run the migration before restarting; nothing else needs action, but read the two items about app passwords.</p>
+<ul><li><strong>One migration</strong>, <code>20261123000027_calendars</code>. Additive, with a <code>down.sql</code>. It adds <code>calendars</code> and <code>calendar_objects</code>. A mailbox gets its first calendar when something first asks for one, so there is no backfill.</li><li><strong>An app password with the contacts scope now opens calendars too.</strong> CalDAV is served from the same <code>/dav/</code> tree behind the same <code>dav</code> scope, which the panel now labels <strong>Contacts and calendars</strong>. A password made for a phone's address book can read and write that mailbox's calendars from this release on. There was no calendar data before the upgrade for it to reach.</li><li><strong>A new scope, <code>calendar</code>, is never added by default.</strong> It opens the <a href="calendar.html#calendar-api">calendar's HTTP API</a>. Existing app passwords do not have it, and a new one gets it only when it is ticked or named.</li><li><strong>Failed DAV sign-ins are recorded as <code>dav</code></strong>, not <code>carddav</code>, in <code>auth_failures</code> and in the <code>protocol</code> label of <code>corsair_auth_attempts_total</code>. Adjust an alert or a query that matched the old name.</li><li><strong>The worker runs one more job</strong>, <code>calendar.feeds</code>, every fifteen minutes. It fetches subscribed calendars that are due, so the server makes outbound HTTPS requests to addresses users supply. They pass the same address checks as webhooks. The retention sweep also drops calendar deletion records older than ninety days.</li><li><strong><code>/dav/</code> is now limited to 60 requests a second per mailbox</strong>, contacts included, and a CardDAV multiget to 1,000 cards. No client syncing normally is near either.</li></ul>
+<div class='table-wrap'><table><thead><tr>
+<th>Feature</th>
+<th>Default</th>
+<th>Where</th>
+</tr></thead><tbody>
+<tr>
+<td>CalDAV at <code>/dav/</code></td>
+<td>On, with the panel's HTTPS listener</td>
+<td><a href="calendar.html">Calendars</a></td>
+</tr>
+<tr>
+<td>Calendar in the webmail</td>
+<td>On for every mailbox that has an address book</td>
+<td><a href="webmail.html#calendar">Webmail</a></td>
+</tr>
+<tr>
+<td>Invitations by mail</td>
+<td>On. Mail never adds an event by itself</td>
+<td><a href="calendar.html#invitations">Invitations</a></td>
+</tr>
+<tr>
+<td>Subscribed calendars</td>
+<td>On. Private and loopback addresses refused (<code>CALENDAR_FEED_ALLOW_PRIVATE=false</code>)</td>
+<td><a href="calendar.html#subscribing-to-a-calendar-kept-elsewhere">Subscriptions</a></td>
+</tr>
+<tr>
+<td>Calendar API</td>
+<td>On. Reached only by the webmail's session or an app password with the <code>calendar</code> scope</td>
+<td><a href="calendar.html#calendar-api">Calendar API</a></td>
+</tr>
+</tbody></table></div>
+<p>If a reverse proxy in front of the HTTP port allows a fixed list of methods, add <code>MKCALENDAR</code> beside the ones CardDAV already needed (<code>PROPFIND</code>, <code>PROPPATCH</code>, <code>REPORT</code>, <code>MKCOL</code>).</p>
 <h2 id="upgrading-to-0-4">Upgrading to 0.4<a class="anchor" href="#upgrading-to-0-4" aria-label="Link to this section">#</a></h2>
 <p>Nothing here needs action to keep running, but read the first two items.</p>
 <ul><li><strong>Six migrations</strong> (<code>20261028000015_qresync</code>, <code>…017_dmarcreports</code>, <code>…019_apppasswords</code>, <code>…021_dkimrotate</code>, <code>…023_spam</code>, <code>…024_contacts</code>). All are additive and each has a <code>down.sql</code>. Run them before restarting, as always. After 0.4.1, <code>…025_storagestate</code> adds <code>users.storage_state</code>, which is how the storage warnings know they have already been sent.</li><li><strong>Corsair can hold ports 25 and 587 itself.</strong> On a runtime that passes the STARTTLS probe (Bun 1.4.4 or later) it upgrades connections without the Rust terminator in <code>engine/</code>, which is now an optional fallback. Keeping the terminator works unchanged. To drop it, set <code>SMTP_MX_PORT=25</code>, <code>SMTP_SUBMISSION_PORT=587</code>, <code>SMTP_BIND=0.0.0.0</code>, an empty <code>SMTP_TRUSTED_PROXIES</code> and <code>SMTP_STARTTLS_FRONTED=false</code>, stop and disable the front, and restart. Empty <code>SMTP_TRUSTED_PROXIES</code> matters: only list a proxy you run. See <a href="configuration.html#listeners">Listeners</a> and <a href="configuration.html#starttls-on-25-and-587">STARTTLS on 25 and 587</a>.</li><li><strong>0.4.1 closes connections that pipeline commands behind <code>STARTTLS</code></strong> on SMTP, IMAP, POP3 and ManageSieve, and caps the SMTP listener at 512 connections. A client that sends the next command before the upgrade finishes was never valid, but it will now be disconnected rather than served.</li></ul>
@@ -200,7 +235,7 @@ sudo systemctl restart corsair</code></pre></figure>
 <h2 id="after-any-upgrade">After any upgrade<a class="anchor" href="#after-any-upgrade" aria-label="Link to this section">#</a></h2>
 <ul><li class="task"><span class="box" aria-hidden="true"></span>Send a message out, check for <code>dkim=pass</code></li><li class="task"><span class="box" aria-hidden="true"></span>Receive one from outside</li><li class="task"><span class="box" aria-hidden="true"></span>Connect a client over IMAP</li><li class="task"><span class="box" aria-hidden="true"></span><code>bun scripts/migrate.ts diff</code> reports in sync</li><li class="task"><span class="box" aria-hidden="true"></span>The queue is draining</li><li class="task"><span class="box" aria-hidden="true"></span>Nothing new in <code>journalctl -u corsair --since &quot;10 minutes ago&quot; | grep -i error</code></li></ul>
 <p>Then delete the pre-upgrade dump — or keep it for a week, which is cheaper than regretting it.</p><nav class="pager"><a class="pager-prev" href="./monitoring.html"><span>Previous</span><strong>Monitoring</strong></a><a class="pager-next" href="./scaling.html"><span>Next</span><strong>Scaling and performance</strong></a></nav></main>
-<nav class="toc" aria-label="On this page"><p class="toc-title">On this page</p><ul><li class="toc-h2"><a href="#before-you-start">Before you start</a></li><li class="toc-h2"><a href="#the-upgrade">The upgrade</a></li><li class="toc-h2"><a href="#upgrading-to-0-4">Upgrading to 0.4</a></li><li class="toc-h2"><a href="#upgrading-to-0-3">Upgrading to 0.3</a></li><li class="toc-h2"><a href="#why-migrations-do-not-run-at-startup">Why migrations do not run at startup</a></li><li class="toc-h2"><a href="#with-docker-compose">With Docker Compose</a></li><li class="toc-h2"><a href="#zero-downtime-roughly">Zero-downtime, roughly</a></li><li class="toc-h2"><a href="#rolling-back">Rolling back</a></li><li class="toc-h2"><a href="#upgrading-postgresql">Upgrading PostgreSQL</a></li><li class="toc-h2"><a href="#upgrading-bun">Upgrading Bun</a></li><li class="toc-h2"><a href="#after-any-upgrade">After any upgrade</a></li></ul></nav>
+<nav class="toc" aria-label="On this page"><p class="toc-title">On this page</p><ul><li class="toc-h2"><a href="#before-you-start">Before you start</a></li><li class="toc-h2"><a href="#the-upgrade">The upgrade</a></li><li class="toc-h2"><a href="#upgrading-to-0-5">Upgrading to 0.5</a></li><li class="toc-h2"><a href="#upgrading-to-0-4">Upgrading to 0.4</a></li><li class="toc-h2"><a href="#upgrading-to-0-3">Upgrading to 0.3</a></li><li class="toc-h2"><a href="#why-migrations-do-not-run-at-startup">Why migrations do not run at startup</a></li><li class="toc-h2"><a href="#with-docker-compose">With Docker Compose</a></li><li class="toc-h2"><a href="#zero-downtime-roughly">Zero-downtime, roughly</a></li><li class="toc-h2"><a href="#rolling-back">Rolling back</a></li><li class="toc-h2"><a href="#upgrading-postgresql">Upgrading PostgreSQL</a></li><li class="toc-h2"><a href="#upgrading-bun">Upgrading Bun</a></li><li class="toc-h2"><a href="#after-any-upgrade">After any upgrade</a></li></ul></nav>
 </div>
 </div>
 <footer class="colophon">

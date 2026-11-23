@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto"
 import { from } from "@wess/atlas/db/query"
 import { runReports } from "../authreports/outbound/index.ts"
+import { refreshDueFeeds } from "../calendars/feed/index.ts"
+import { purgeTombstones } from "../calendars/index.ts"
 import { config } from "../config/index.ts"
 import { db } from "../db/index.ts"
 import { advance } from "../dkimrotate/index.ts"
@@ -26,6 +28,7 @@ export type JobKind =
   | "retention.sweep"
   | "dkim.rotate"
   | "reports.send"
+  | "calendar.feeds"
 
 export const enqueueJob = async (input: {
   kind: JobKind
@@ -303,6 +306,10 @@ const runJob = async (job: Job): Promise<void> => {
         text: "DELETE FROM tls_reports WHERE date_end < now() - interval '180 days'",
         values: [],
       })
+      // Calendar entries deleted long enough ago that every client has heard.
+      // A calendar's floor rises with what it loses, so one that had not is
+      // told to start again rather than left with an event that is gone.
+      await purgeTombstones()
       if (tombstones.length || expunged.length || logs.length) {
         console.log(
           `[corsair] retention sweep: ${expunged.length} message(s), ${tombstones.length} tombstone(s), ${logs.length} log row(s)`,
@@ -326,6 +333,13 @@ const runJob = async (job: Job): Promise<void> => {
           `[corsair] reports: ${result.dmarc} DMARC, ${result.tlsrpt} TLS sent${result.capped ? " (daily cap reached)" : ""}`,
         )
       }
+      return
+    }
+
+    case "calendar.feeds": {
+      // Subscribed calendars whose hour is up. Each feed carries its own claim,
+      // so a tick that overlaps the last one finds nothing left to take.
+      await refreshDueFeeds()
       return
     }
 
@@ -411,6 +425,7 @@ export const startWorker = async (): Promise<void> => {
       void releaseStaleJobs().catch(() => {})
       void periodic("retention.sweep", 4711).catch(() => {})
       void periodic("reports.send", 4713).catch(() => {})
+      void periodic("calendar.feeds", 4714).catch(() => {})
     }, 15 * 60_000),
   )
 

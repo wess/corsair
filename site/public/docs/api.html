@@ -57,12 +57,12 @@ try{var t=localStorage.getItem("corsair-theme");if(t)document.documentElement.se
 </div>
 <div class="side-group">
 <p class="side-label"><span class="side-num">05</span>Reference</p>
-<ul><li><a href="./architecture.html">Architecture</a></li><li><a href="./api.html" class="active" aria-current="page">HTTP API</a></li><li><a href="./smtp.html">SMTP</a></li><li><a href="./imap.html">IMAP</a></li><li><a href="./jmap.html">JMAP</a></li><li><a href="./pop3.html">POP3</a></li><li><a href="./contacts.html">Contacts (CardDAV)</a></li><li><a href="./cli.html">Command line</a></li><li><a href="./database.html">Database</a></li><li><a href="./smtp-errors.html">SMTP errors</a></li><li><a href="./glossary.html">Glossary</a></li></ul>
+<ul><li><a href="./architecture.html">Architecture</a></li><li><a href="./api.html" class="active" aria-current="page">HTTP API</a></li><li><a href="./smtp.html">SMTP</a></li><li><a href="./imap.html">IMAP</a></li><li><a href="./jmap.html">JMAP</a></li><li><a href="./pop3.html">POP3</a></li><li><a href="./contacts.html">Contacts (CardDAV)</a></li><li><a href="./calendar.html">Calendars (CalDAV)</a></li><li><a href="./cli.html">Command line</a></li><li><a href="./database.html">Database</a></li><li><a href="./smtp-errors.html">SMTP errors</a></li><li><a href="./glossary.html">Glossary</a></li></ul>
 </div></nav>
 <main class="prose"><div class="page-head"><p class="eyebrow">Reference</p></div><h1 id="http-api">HTTP API</h1>
 <p>The API the control panel is built on. Everything under <code>/api</code>, JSON in and JSON out.</p>
 <p>The panel API authenticates with the same session cookie a browser gets. If you are automating against it, sign in and keep the cookie.</p>
-<p>The one exception is the <a href="sending.html">sending API</a> under <code>/api/emails</code>, which takes an API key, so an application can send without holding a panel login.</p>
+<p>Two parts of it take a credential made for a program instead. The <a href="sending.html">sending API</a> under <code>/api/emails</code> takes an API key, so an application can send without holding a panel login. The <a href="calendar.html#calendar-api">calendar API</a> takes an app password scoped to the calendar, so a script can book a meeting without holding anything that reads mail.</p>
 <h2 id="authentication">Authentication<a class="anchor" href="#authentication" aria-label="Link to this section">#</a></h2>
 <figure class="code"><span class="code-lang">sh</span><pre><code>curl -c jar -X POST https://mail.example.com/api/auth/login \
   -H 'content-type: application/json' \
@@ -71,7 +71,7 @@ try{var t=localStorage.getItem("corsair-theme");if(t)document.documentElement.se
 curl -b jar https://mail.example.com/api/auth/me</code></pre></figure>
 <p>The session is a <code>corsair_session</code> cookie, <code>HttpOnly</code>, <code>SameSite=Lax</code>, valid for <strong>14 days</strong>.</p>
 <p>Sessions are rows, not just signed tokens. The signature alone is not enough — a revoked session stops working immediately, which a stateless token cannot do.</p>
-<aside class="callout callout-note"><p class="callout-title"><span aria-hidden="true">◆</span>Two identities</p><p>This is the <strong>user</strong> identity — the control-panel login that owns domains. The webmail and JMAP endpoints use the <strong>address</strong> identity instead, with its own cookie or HTTP Basic. See <a href="concepts.html">Core concepts</a>.</p></aside>
+<aside class="callout callout-note"><p class="callout-title"><span aria-hidden="true">◆</span>Two identities</p><p>This is the <strong>user</strong> identity — the control-panel login that owns domains. The webmail, calendar and JMAP endpoints use the <strong>address</strong> identity instead, with its own cookie or HTTP Basic. See <a href="concepts.html">Core concepts</a>.</p></aside>
 <h2 id="errors">Errors<a class="anchor" href="#errors" aria-label="Link to this section">#</a></h2>
 <p>One shape, everywhere:</p>
 <figure class="code"><span class="code-lang">json</span><pre><code>{
@@ -492,7 +492,7 @@ ratelimit-reset: 1</code></pre></figure>
 <td>Revoke one</td>
 </tr>
 </tbody></table></div>
-<p><code>PATCH</code> takes <code>require_app_passwords</code> to refuse the mailbox password over the mail protocols; it is refused while the mailbox has no app passwords. Creating one takes a <code>name</code> and optional <code>scopes</code> (<code>imap</code>, <code>pop3</code>, <code>smtp</code>, <code>jmap</code>, <code>dav</code>, <code>sieve</code>; all by default). The webmail has the same three under <code>/api/mail/app-passwords</code>, where creating one also requires <code>current_password</code>.</p>
+<p><code>PATCH</code> takes <code>require_app_passwords</code> to refuse the mailbox password over the mail protocols; it is refused while the mailbox has no app passwords. Creating one takes a <code>name</code> and optional <code>scopes</code>: <code>imap</code>, <code>pop3</code>, <code>smtp</code>, <code>jmap</code>, <code>dav</code> (contacts and calendars over CardDAV and CalDAV) and <code>sieve</code>, all of those by default, and <code>calendar</code>, which opens the <a href="calendar.html#calendar-api">calendar API</a> and is only ever included by name. The webmail has the same three under <code>/api/mail/app-passwords</code>, where creating one also requires <code>current_password</code>.</p>
 <h3 id="filters">Filters<a class="anchor" href="#filters" aria-label="Link to this section">#</a></h3>
 <div class='table-wrap'><table><thead><tr>
 <th>Method</th>
@@ -1070,6 +1070,75 @@ ratelimit-reset: 1</code></pre></figure>
 </tbody></table></div>
 <p>The last six are for a mailbox that is a <a href="domains.html#delegating-administration">domain administrator</a>; see <a href="webmail.html#managing-users">Webmail</a>.</p>
 <p>Message bodies are sanitised server-side before this endpoint returns them.</p>
+<h3 id="calendar">Calendar<a class="anchor" href="#calendar" aria-label="Link to this section">#</a></h3>
+<p>The <strong>address</strong> identity again, by either of two credentials: the webmail's cookie, or HTTP Basic with an app password that has the <code>calendar</code> scope. The mailbox password is never accepted over Basic here. Fields, limits and status codes are in <a href="calendar.html#calendar-api">Calendar API</a>.</p>
+<div class='table-wrap'><table><thead><tr>
+<th>Method</th>
+<th>Path</th>
+<th>Does</th>
+</tr></thead><tbody>
+<tr>
+<td>GET</td>
+<td><code>/api/mail/calendars</code></td>
+<td>List the mailbox's calendars</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/mail/calendars</code></td>
+<td>Create one, or with <code>url</code> subscribe to one published elsewhere</td>
+</tr>
+<tr>
+<td>PATCH</td>
+<td><code>/api/mail/calendars/:calendar_id</code></td>
+<td>Rename or recolour</td>
+</tr>
+<tr>
+<td>DELETE</td>
+<td><code>/api/mail/calendars/:calendar_id</code></td>
+<td>Delete, or unsubscribe</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/mail/calendars/:calendar_id/refresh</code></td>
+<td>Fetch a subscription now</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/mail/calendar/events</code></td>
+<td>Everything between <code>start</code> and <code>end</code>, recurrences expanded</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/mail/calendar/events</code></td>
+<td>Create an event. Takes <code>Idempotency-Key</code></td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/mail/calendar/events/:event_id</code></td>
+<td>One event</td>
+</tr>
+<tr>
+<td>PATCH</td>
+<td><code>/api/mail/calendar/events/:event_id</code></td>
+<td>Change what is sent, conditional on <code>etag</code></td>
+</tr>
+<tr>
+<td>DELETE</td>
+<td><code>/api/mail/calendar/events/:event_id</code></td>
+<td>Remove it, or one occurrence</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/mail/calendar/events/:event_id/respond</code></td>
+<td>Answer an invitation on the calendar</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/mail/messages/:message_id/invitation</code></td>
+<td>Act on the invitation a message carries. Webmail cookie only</td>
+</tr>
+</tbody></table></div>
+<p>An app password with the <code>calendar</code> scope reaches the first eleven and nothing else under <code>/api/mail</code>.</p>
 <h3 id="payment-provider-webhook">Payment provider webhook<a class="anchor" href="#payment-provider-webhook" aria-label="Link to this section">#</a></h3>
 <div class='table-wrap'><table><thead><tr>
 <th>Method</th>
@@ -1110,6 +1179,16 @@ ratelimit-reset: 1</code></pre></figure>
 <td>Blob upload</td>
 </tr>
 <tr>
+<td>*</td>
+<td><code>/dav/</code></td>
+<td>CardDAV and CalDAV. See <a href="contacts.html">Contacts</a> and <a href="calendar.html">Calendars</a></td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/.well-known/carddav</code>, <code>/.well-known/caldav</code></td>
+<td>Redirect to <code>/dav/</code></td>
+</tr>
+<tr>
 <td>GET</td>
 <td><code>/mail/config-v1.1.xml</code></td>
 <td>Thunderbird autoconfig</td>
@@ -1138,7 +1217,7 @@ ratelimit-reset: 1</code></pre></figure>
 <h2 id="serialisation">Serialisation<a class="anchor" href="#serialisation" aria-label="Link to this section">#</a></h2>
 <p>Every response shape comes from <code>src/serialize</code>. Keeping it in one place is what stops a secret gaining a field: a password hash, a DKIM private key, or a stored provider reference has to be added deliberately to be exposed, rather than appearing because someone returned a row.</p>
 <p>Objects carry an <code>object</code> discriminator (<code>&quot;domain&quot;</code>, <code>&quot;address&quot;</code>, <code>&quot;webhook&quot;</code>, <code>&quot;list&quot;</code>) so a client can tell them apart without inspecting shape.</p><nav class="pager"><a class="pager-prev" href="./architecture.html"><span>Previous</span><strong>Architecture</strong></a><a class="pager-next" href="./smtp.html"><span>Next</span><strong>SMTP</strong></a></nav></main>
-<nav class="toc" aria-label="On this page"><p class="toc-title">On this page</p><ul><li class="toc-h2"><a href="#authentication">Authentication</a></li><li class="toc-h2"><a href="#errors">Errors</a></li><li class="toc-h2"><a href="#rate-limits">Rate limits</a></li><li class="toc-h2"><a href="#pagination">Pagination</a></li><li class="toc-h2"><a href="#endpoints">Endpoints</a></li><li class="toc-h3"><a href="#authentication-2">Authentication</a></li><li class="toc-h3"><a href="#account">Account</a></li><li class="toc-h3"><a href="#administration">Administration</a></li><li class="toc-h3"><a href="#domains">Domains</a></li><li class="toc-h3"><a href="#addresses">Addresses</a></li><li class="toc-h3"><a href="#filters">Filters</a></li><li class="toc-h3"><a href="#transfers">Transfers</a></li><li class="toc-h3"><a href="#webhooks">Webhooks</a></li><li class="toc-h3"><a href="#sending-api">Sending API</a></li><li class="toc-h3"><a href="#forwarding">Forwarding</a></li><li class="toc-h3"><a href="#agent-email">Agent email</a></li><li class="toc-h3"><a href="#billing">Billing</a></li><li class="toc-h3"><a href="#recovery">Recovery</a></li><li class="toc-h3"><a href="#dashboard">Dashboard</a></li><li class="toc-h3"><a href="#webmail">Webmail</a></li><li class="toc-h3"><a href="#payment-provider-webhook">Payment provider webhook</a></li><li class="toc-h2"><a href="#outside-api">Outside /api</a></li><li class="toc-h2"><a href="#route-ordering">Route ordering</a></li><li class="toc-h2"><a href="#serialisation">Serialisation</a></li></ul></nav>
+<nav class="toc" aria-label="On this page"><p class="toc-title">On this page</p><ul><li class="toc-h2"><a href="#authentication">Authentication</a></li><li class="toc-h2"><a href="#errors">Errors</a></li><li class="toc-h2"><a href="#rate-limits">Rate limits</a></li><li class="toc-h2"><a href="#pagination">Pagination</a></li><li class="toc-h2"><a href="#endpoints">Endpoints</a></li><li class="toc-h3"><a href="#authentication-2">Authentication</a></li><li class="toc-h3"><a href="#account">Account</a></li><li class="toc-h3"><a href="#administration">Administration</a></li><li class="toc-h3"><a href="#domains">Domains</a></li><li class="toc-h3"><a href="#addresses">Addresses</a></li><li class="toc-h3"><a href="#filters">Filters</a></li><li class="toc-h3"><a href="#transfers">Transfers</a></li><li class="toc-h3"><a href="#webhooks">Webhooks</a></li><li class="toc-h3"><a href="#sending-api">Sending API</a></li><li class="toc-h3"><a href="#forwarding">Forwarding</a></li><li class="toc-h3"><a href="#agent-email">Agent email</a></li><li class="toc-h3"><a href="#billing">Billing</a></li><li class="toc-h3"><a href="#recovery">Recovery</a></li><li class="toc-h3"><a href="#dashboard">Dashboard</a></li><li class="toc-h3"><a href="#webmail">Webmail</a></li><li class="toc-h3"><a href="#calendar">Calendar</a></li><li class="toc-h3"><a href="#payment-provider-webhook">Payment provider webhook</a></li><li class="toc-h2"><a href="#outside-api">Outside /api</a></li><li class="toc-h2"><a href="#route-ordering">Route ordering</a></li><li class="toc-h2"><a href="#serialisation">Serialisation</a></li></ul></nav>
 </div>
 </div>
 <footer class="colophon">

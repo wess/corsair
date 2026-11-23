@@ -18,11 +18,46 @@ import { type Address, type AppPassword, appPasswords } from "../schema/index.ts
  * with the real password) is told not to.
  */
 
-export const APP_PASSWORD_SCOPES = ["imap", "pop3", "smtp", "jmap", "dav", "sieve"] as const
+export const APP_PASSWORD_SCOPES = [
+  "imap",
+  "pop3",
+  "smtp",
+  "jmap",
+  "dav",
+  "sieve",
+  "calendar",
+] as const
 export type AppPasswordScope = (typeof APP_PASSWORD_SCOPES)[number]
 
 /** Who is asking. `webmail` never accepts an app password; see `authenticateResolved`. */
 export type MailVia = AppPasswordScope | "webmail"
+
+/**
+ * Ways in that take an app password and never the mailbox's own.
+ *
+ * The calendar's HTTP API is called by scripts, and a script holds its
+ * credential in a file. For a mailbox that signs in with its owner's account
+ * password that would be the password to the panel that owns every domain, sent
+ * with each request. So there is no setting to allow it: the only thing this
+ * door opens to is a credential that is random, scoped, and revocable alone.
+ */
+const APP_PASSWORD_ONLY: readonly MailVia[] = ["calendar"]
+
+export const appPasswordOnly = (via: MailVia | undefined): boolean =>
+  via !== undefined && APP_PASSWORD_ONLY.includes(via)
+
+/**
+ * What an app password opens when nobody chose: the mail clients' protocols,
+ * and not the calendar API.
+ *
+ * That scope is asked for by name. It is the one that lets a holder mail
+ * invitations to anyone as this mailbox over HTTP, and a password made for a
+ * phone has no use for it, so it is never included by default. It is also why
+ * adding the scope changed nothing for the app passwords that already existed.
+ */
+export const DEFAULT_APP_PASSWORD_SCOPES: readonly AppPasswordScope[] = APP_PASSWORD_SCOPES.filter(
+  (scope) => !APP_PASSWORD_ONLY.includes(scope),
+)
 
 /**
  * Lowercase letters and digits with `l`, `o`, `0` and `1` taken out: nothing to
@@ -82,7 +117,7 @@ export const createAppPassword = async (input: {
   if (!name) throw invalidParameter("Give the app password a name, like the device it is for.")
 
   const scopes = APP_PASSWORD_SCOPES.filter((s) =>
-    (input.scopes ?? APP_PASSWORD_SCOPES).includes(s),
+    (input.scopes ?? DEFAULT_APP_PASSWORD_SCOPES).includes(s),
   )
   if (scopes.length === 0) throw invalidParameter("Choose at least one protocol.")
 

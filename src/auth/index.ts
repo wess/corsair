@@ -3,6 +3,7 @@ import { hash, verify } from "@wess/atlas/auth/password"
 import * as token from "@wess/atlas/auth/token"
 import { from } from "@wess/atlas/db/query"
 import {
+  appPasswordOnly,
   type MailVia,
   matchAppPassword,
   recordAppPasswordUse,
@@ -352,8 +353,8 @@ const authenticateResolved = async (
     }
     // The real password is not accepted here, but a refusal must still cost what
     // a wrong one does, or the answer's speed says this mailbox exists and has
-    // the requirement on.
-    if (address.require_app_passwords) {
+    // the requirement on. Some ways in refuse it for every mailbox.
+    if (address.require_app_passwords || appPasswordOnly(via)) {
       await spendVerifyTime(password)
       return null
     }

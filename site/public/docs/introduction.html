@@ -57,7 +57,7 @@ try{var t=localStorage.getItem("corsair-theme");if(t)document.documentElement.se
 </div>
 <div class="side-group">
 <p class="side-label"><span class="side-num">05</span>Reference</p>
-<ul><li><a href="./architecture.html">Architecture</a></li><li><a href="./api.html">HTTP API</a></li><li><a href="./smtp.html">SMTP</a></li><li><a href="./imap.html">IMAP</a></li><li><a href="./jmap.html">JMAP</a></li><li><a href="./pop3.html">POP3</a></li><li><a href="./contacts.html">Contacts (CardDAV)</a></li><li><a href="./cli.html">Command line</a></li><li><a href="./database.html">Database</a></li><li><a href="./smtp-errors.html">SMTP errors</a></li><li><a href="./glossary.html">Glossary</a></li></ul>
+<ul><li><a href="./architecture.html">Architecture</a></li><li><a href="./api.html">HTTP API</a></li><li><a href="./smtp.html">SMTP</a></li><li><a href="./imap.html">IMAP</a></li><li><a href="./jmap.html">JMAP</a></li><li><a href="./pop3.html">POP3</a></li><li><a href="./contacts.html">Contacts (CardDAV)</a></li><li><a href="./calendar.html">Calendars (CalDAV)</a></li><li><a href="./cli.html">Command line</a></li><li><a href="./database.html">Database</a></li><li><a href="./smtp-errors.html">SMTP errors</a></li><li><a href="./glossary.html">Glossary</a></li></ul>
 </div></nav>
 <main class="prose"><div class="page-head"><p class="eyebrow">Start here</p></div><h1 id="introduction">Introduction</h1>
 <p>Corsair is self-hostable email hosting. It is both halves of the job: the mail server that speaks SMTP, IMAP, POP3, and JMAP, and the control panel where you add domains, create mailboxes, and watch the queue drain.</p>
@@ -69,7 +69,7 @@ try{var t=localStorage.getItem("corsair-theme");if(t)document.documentElement.se
 <p><strong>No telemetry.</strong> Nothing phones home. There is no code path that sends your data anywhere except to the SMTP servers you are delivering mail to, and to a webhook endpoint if you configure one.</p>
 <h2 id="what-it-is-not">What it is not<a class="anchor" href="#what-it-is-not" aria-label="Link to this section">#</a></h2>
 <p><strong>Not a managed service.</strong> Nobody is watching your queue. If your IP lands on a blocklist, you are the one who files the delisting request.</p>
-<p><strong>Not a groupware suite.</strong> There is no calendar, no contacts server, no chat. Corsair does email.</p>
+<p><strong>Not a groupware suite.</strong> There are <a href="contacts.html">contacts</a> and <a href="calendar.html">calendars</a>, because mail leans on both: an address book is what compose autocompletes from, and a meeting invitation is a message. There is no chat, no documents, no video. Corsair does email.</p>
 <p><strong>Not a spam-filtering product.</strong> There is a heuristic scorer that files obvious junk into the Junk folder, and it is deliberately conservative — a false positive on real mail is far worse than a false negative. If you need aggressive filtering, put a dedicated filter in front of it.</p>
 <p><strong>Not zero-work.</strong> See <a href="prerequisites.html">Prerequisites</a>.</p>
 <h2 id="the-shape-of-it">The shape of it<a class="anchor" href="#the-shape-of-it" aria-label="Link to this section">#</a></h2>

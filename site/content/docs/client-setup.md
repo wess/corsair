@@ -84,10 +84,14 @@ password.
 - Changing the mailbox password does **not** revoke app passwords. That is the
   point of them: you can rotate a password you think has leaked without
   re-entering it on every device.
-- Each can be limited to the protocols the client uses — IMAP, POP3, SMTP, JMAP,
-  contacts, or filters. A phone that only reads mail does not need SMTP.
-- They open the mail protocols only. The webmail and the panel are browser
-  sign-ins and always take the real password.
+- Each can be limited to the protocols the client uses: IMAP, POP3, SMTP, JMAP,
+  contacts and calendars, or filters. A phone that only reads mail does not
+  need SMTP.
+- **Calendar API** is a scope for scripts, and starts unticked. It opens the
+  [calendar's HTTP API](calendar.html#calendar-api) and nothing else, and it is
+  the only credential that API takes. Leave it off for a phone or a mail client.
+- They never open a browser sign-in. The webmail and the panel always take the
+  real password.
 - Disabling the mailbox stops them, along with everything else.
 
 Agent mailboxes do not have app passwords — their API key is already a revocable
@@ -187,13 +191,17 @@ Corsair advertises `IDLE`, so `set imap_idle = yes` works.
 Session resource at `https://mail.example.com/.well-known/jmap`, authenticated
 with HTTP Basic using the address and mailbox password. See [JMAP](jmap.html).
 
-## Contacts
+## Contacts and calendars
 
-Your address book syncs over CardDAV on the same HTTPS address as the panel —
-`https://mail.example.com/dav/`, the full address as the username, the mailbox
-password as the password. iOS, macOS Contacts, Thunderbird, and DAVx⁵ on Android
-all work; most need only the hostname. Step-by-step setup is in
-[Contacts (CardDAV)](contacts.html).
+Your address book and your calendars sync over CardDAV and CalDAV on the same
+HTTPS address as the panel: `https://mail.example.com/dav/`, the full address as
+the username, and the mailbox password or an app password with the **Contacts
+and calendars** scope as the password. iOS, macOS, Thunderbird, and DAVx⁵ on
+Android all work; most need only the hostname. Step-by-step setup is in
+[Contacts (CardDAV)](contacts.html) and [Calendars (CalDAV)](calendar.html).
+
+The webmail shows the same calendars, answers invitations from the message they
+arrive in, and can subscribe to a calendar kept with another provider.
 
 ## Roundcube, SnappyMail, and other webmail
 

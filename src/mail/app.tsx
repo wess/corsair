@@ -14,6 +14,10 @@ import {
 } from "../web/components/index.tsx"
 import { del, formatBytes, get, patch, post } from "../web/lib/api.ts"
 import { AppPasswords } from "../web/pages/apppasswords.tsx"
+import type { Invitation } from "./calendar/api.ts"
+import { CALENDAR_PATH, CalendarApp, eventPath } from "./calendar/index.tsx"
+import { InvitationCard } from "./calendar/invite.tsx"
+import { type Contact, RecipientInput } from "./recipient.tsx"
 
 /**
  * Corsair Webmail.
@@ -28,6 +32,8 @@ type Mailbox = {
   name: string | null
   domain: string
   quota_bytes: number
+  /** Whether this mailbox has a calendar at all. An agent's does not. */
+  calendar: boolean
   recovery_address: string | null
   recovery_enabled: boolean
   uses_account_password: boolean
@@ -81,6 +87,8 @@ type FullMessage = Summary & {
   body_text: string
   blocked_remote_images: boolean
   authentication: string | null
+  /** The meeting request, answer or cancellation this message carries, if any. */
+  invitation: Invitation | null
   attachments: {
     section: string
     filename: string
@@ -726,11 +734,13 @@ const Reader = ({
   onChanged,
   onClose,
   onReply,
+  onShowEvent,
 }: {
   id: string
   onChanged: () => void
   onClose: () => void
   onReply: (message: FullMessage, mode: "reply" | "replyAll" | "forward") => void
+  onShowEvent: (eventId: string, start: string | null) => void
 }) => {
   const [images, setImages] = useState(false)
   const { data, error, loading } = useLoad(
@@ -837,6 +847,10 @@ const Reader = ({
           </div>
         )}
 
+        {data.invitation && (
+          <InvitationCard messageId={data.id} invitation={data.invitation} onShow={onShowEvent} />
+        )}
+
         <div className="mail-body" ref={bodyRef} />
 
         <div className="row" style={{ marginTop: 24 }}>
@@ -862,137 +876,6 @@ type Draft = {
 }
 
 // contacts
-
-type Contact = { id: string; name: string | null; emails: string[] }
-
-/**
- * A comma-separated recipient field that suggests from the address book.
- *
- * Only the token after the last comma is completed, and choosing a suggestion
- * replaces just that token with the bare address — the send endpoint takes
- * addresses, not display forms.
- */
-const RecipientInput = ({
-  id,
-  value,
-  onChange,
-  required,
-  placeholder,
-}: {
-  id: string
-  value: string
-  onChange: (value: string) => void
-  required?: boolean
-  placeholder?: string
-}) => {
-  const [suggestions, setSuggestions] = useState<{ name: string | null; email: string }[]>([])
-  const [active, setActive] = useState(0)
-  const [open, setOpen] = useState(false)
-  const lastToken = value.split(/[,;]/).pop()?.trim() ?? ""
-
-  useEffect(() => {
-    if (!open || lastToken.length < 2) {
-      setSuggestions([])
-      return
-    }
-    let cancelled = false
-    const timer = setTimeout(async () => {
-      try {
-        const res = await get<{ data: Contact[] }>(
-          `/api/mail/contacts?limit=8&q=${encodeURIComponent(lastToken)}`,
-        )
-        if (cancelled) return
-        const needle = lastToken.toLowerCase()
-        const options = res.data.flatMap((c) =>
-          c.emails
-            .filter(
-              (e) =>
-                (c.name ?? "").toLowerCase().includes(needle) || e.toLowerCase().includes(needle),
-            )
-            .map((email) => ({ name: c.name, email })),
-        )
-        setSuggestions(options.slice(0, 8))
-        setActive(0)
-      } catch {
-        if (!cancelled) setSuggestions([])
-      }
-    }, 150)
-    return () => {
-      cancelled = true
-      clearTimeout(timer)
-    }
-  }, [lastToken, open])
-
-  const choose = (email: string) => {
-    const parts = value.split(/[,;]/)
-    parts[parts.length - 1] = ` ${email}`
-    onChange(`${parts.join(",").replace(/^\s+/, "")}, `)
-    setSuggestions([])
-  }
-
-  const showing = open && suggestions.length > 0
-  return (
-    <div className="recipient">
-      <input
-        id={id}
-        required={required}
-        value={value}
-        placeholder={placeholder}
-        autoComplete="off"
-        role="combobox"
-        aria-expanded={showing}
-        aria-controls={`${id}-list`}
-        aria-autocomplete="list"
-        aria-activedescendant={showing ? `${id}-opt-${active}` : undefined}
-        onChange={(e) => {
-          onChange(e.target.value)
-          setOpen(true)
-        }}
-        onBlur={() => setOpen(false)}
-        onKeyDown={(e) => {
-          if (!showing) return
-          if (e.key === "ArrowDown") {
-            e.preventDefault()
-            setActive((i) => (i + 1) % suggestions.length)
-          } else if (e.key === "ArrowUp") {
-            e.preventDefault()
-            setActive((i) => (i - 1 + suggestions.length) % suggestions.length)
-          } else if (e.key === "Enter" || e.key === "Tab") {
-            e.preventDefault()
-            choose(suggestions[active]!.email)
-          } else if (e.key === "Escape") {
-            // Close the list, not the dialog around it.
-            e.preventDefault()
-            e.stopPropagation()
-            setOpen(false)
-          }
-        }}
-      />
-      {showing && (
-        <div className="recipient-list" id={`${id}-list`} role="listbox">
-          {suggestions.map((s, i) => (
-            <div
-              key={s.email}
-              id={`${id}-opt-${i}`}
-              role="option"
-              tabIndex={-1}
-              aria-selected={i === active}
-              className={i === active ? "active" : undefined}
-              // mousedown, so the choice lands before the input's blur closes the list
-              onMouseDown={(e) => {
-                e.preventDefault()
-                choose(s.email)
-              }}
-            >
-              {s.name && <span>{s.name}</span>}
-              <span className="muted">{s.email}</span>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
 
 const Contacts = ({ onClose }: { onClose: () => void }) => {
   const [search, setSearch] = useState("")
@@ -1244,6 +1127,27 @@ const Compose = ({
 
 // shell
 
+/**
+ * The address bar as state. Screens worth returning to have a path of their
+ * own, so back, forward and reload all land where they should; the server
+ * serves this same shell for anything under /webmail.
+ */
+const usePath = (): [string, (to: string, replace?: boolean) => void] => {
+  const [path, setPath] = useState(() => window.location.pathname)
+  useEffect(() => {
+    const onPop = () => setPath(window.location.pathname)
+    window.addEventListener("popstate", onPop)
+    return () => window.removeEventListener("popstate", onPop)
+  }, [])
+  const navigate = useCallback((to: string, replace = false) => {
+    if (to !== window.location.pathname) {
+      window.history[replace ? "replaceState" : "pushState"](null, "", to)
+    }
+    setPath(to)
+  }, [])
+  return [path, navigate]
+}
+
 const App = () => {
   const [mailbox, setMailbox] = useState<Mailbox | null>(null)
   const [ready, setReady] = useState(false)
@@ -1264,6 +1168,7 @@ const App = () => {
   const [noticeNonce, setNoticeNonce] = useState(0)
   // Which part of settings the notice asked for, so the dialog opens there.
   const [settingsFocus, setSettingsFocus] = useState<string | undefined>()
+  const [path, navigate] = usePath()
 
   useEffect(() => {
     get<Mailbox>("/api/mail/me")
@@ -1362,6 +1267,55 @@ const App = () => {
   if (!ready) return <Loading />
   if (!mailbox) return <LoginPage onSignedIn={setMailbox} />
 
+  // The part of the sidebar the mail view and the calendar both end with.
+  const utilities = (
+    <>
+      {mailbox.administers.length > 0 && (
+        <button
+          type="button"
+          className="nav-item"
+          onClick={() => setUsers(true)}
+          title="Manage mailboxes"
+        >
+          <Icon path={icons.account} />
+          Users
+        </button>
+      )}
+      <button type="button" className="nav-item" onClick={() => setContacts(true)}>
+        <Icon path={icons.account} />
+        Contacts
+      </button>
+      <button
+        type="button"
+        className="nav-item"
+        onClick={() => setSettings(true)}
+        title="Mailbox settings"
+      >
+        <Icon path={icons.account} />
+        <span className="truncate">{mailbox.email}</span>
+      </button>
+      <button
+        type="button"
+        className="nav-item"
+        onClick={async () => {
+          try {
+            await post("/api/mail/logout")
+            setMailbox(null)
+            setSelected(null)
+            setFolderId(null)
+            setActionError(null)
+          } catch (error) {
+            setActionError(error)
+          }
+        }}
+      >
+        <Icon path={icons.logout} />
+        Sign out
+      </button>
+    </>
+  )
+  const inCalendar = mailbox.calendar && path.startsWith(CALENDAR_PATH)
+
   return (
     <div className="mail-shell">
       <MailNotices
@@ -1376,7 +1330,9 @@ const App = () => {
         }}
       />
       <ErrorText error={actionError} />
-      <div className={`mail${selected ? " reading" : ""}`}>
+      {/* Hidden rather than unmounted while the calendar is open, so coming back
+          finds the same folder, the same message and the same scroll position. */}
+      <div className={`mail${selected ? " reading" : ""}`} hidden={inCalendar}>
         <aside className="mail-folders">
           <ErrorText error={folders.error} />
           <div className="brand" style={{ padding: "4px 8px 14px" }}>
@@ -1423,48 +1379,13 @@ const App = () => {
               <Icon path={icons.plus} />
               New folder
             </button>
-            {mailbox.administers.length > 0 && (
-              <button
-                type="button"
-                className="nav-item"
-                onClick={() => setUsers(true)}
-                title="Manage mailboxes"
-              >
-                <Icon path={icons.account} />
-                Users
+            {mailbox.calendar && (
+              <button type="button" className="nav-item" onClick={() => navigate(CALENDAR_PATH)}>
+                <Icon path={icons.calendar} />
+                Calendar
               </button>
             )}
-            <button type="button" className="nav-item" onClick={() => setContacts(true)}>
-              <Icon path={icons.account} />
-              Contacts
-            </button>
-            <button
-              type="button"
-              className="nav-item"
-              onClick={() => setSettings(true)}
-              title="Mailbox settings"
-            >
-              <Icon path={icons.account} />
-              <span className="truncate">{mailbox.email}</span>
-            </button>
-            <button
-              type="button"
-              className="nav-item"
-              onClick={async () => {
-                try {
-                  await post("/api/mail/logout")
-                  setMailbox(null)
-                  setSelected(null)
-                  setFolderId(null)
-                  setActionError(null)
-                } catch (error) {
-                  setActionError(error)
-                }
-              }}
-            >
-              <Icon path={icons.logout} />
-              Sign out
-            </button>
+            {utilities}
           </div>
         </aside>
 
@@ -1610,6 +1531,7 @@ const App = () => {
                 onChanged={refresh}
                 onClose={() => setSelected(null)}
                 onReply={(message, mode) => setCompose(replyDraft(message, mode))}
+                onShowEvent={(eventId, start) => navigate(eventPath(eventId, start))}
               />
             </>
           ) : (
@@ -1625,6 +1547,15 @@ const App = () => {
           )}
         </section>
       </div>
+      {inCalendar && (
+        <CalendarApp
+          email={mailbox.email}
+          accountUrl={mailbox.account_url}
+          path={path}
+          navigate={navigate}
+          utilities={utilities}
+        />
+      )}
 
       {compose && (
         <Compose

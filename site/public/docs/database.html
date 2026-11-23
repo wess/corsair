@@ -57,7 +57,7 @@ try{var t=localStorage.getItem("corsair-theme");if(t)document.documentElement.se
 </div>
 <div class="side-group">
 <p class="side-label"><span class="side-num">05</span>Reference</p>
-<ul><li><a href="./architecture.html">Architecture</a></li><li><a href="./api.html">HTTP API</a></li><li><a href="./smtp.html">SMTP</a></li><li><a href="./imap.html">IMAP</a></li><li><a href="./jmap.html">JMAP</a></li><li><a href="./pop3.html">POP3</a></li><li><a href="./contacts.html">Contacts (CardDAV)</a></li><li><a href="./cli.html">Command line</a></li><li><a href="./database.html" class="active" aria-current="page">Database</a></li><li><a href="./smtp-errors.html">SMTP errors</a></li><li><a href="./glossary.html">Glossary</a></li></ul>
+<ul><li><a href="./architecture.html">Architecture</a></li><li><a href="./api.html">HTTP API</a></li><li><a href="./smtp.html">SMTP</a></li><li><a href="./imap.html">IMAP</a></li><li><a href="./jmap.html">JMAP</a></li><li><a href="./pop3.html">POP3</a></li><li><a href="./contacts.html">Contacts (CardDAV)</a></li><li><a href="./calendar.html">Calendars (CalDAV)</a></li><li><a href="./cli.html">Command line</a></li><li><a href="./database.html" class="active" aria-current="page">Database</a></li><li><a href="./smtp-errors.html">SMTP errors</a></li><li><a href="./glossary.html">Glossary</a></li></ul>
 </div></nav>
 <main class="prose"><div class="page-head"><p class="eyebrow">Reference</p></div><h1 id="database-schema">Database schema</h1>
 <p>Thirty-two tables in PostgreSQL. This is a tour rather than a column-by-column dump — <code>src/schema/index.ts</code> is the authority, and it is readable.</p>
@@ -202,6 +202,24 @@ try{var t=localStorage.getItem("corsair-theme");if(t)document.documentElement.se
 </tbody></table></div>
 <p>Plans are rows so a self-hoster can price, rename, or delete them without a deploy — and so an instance that charges nobody can run one unlimited plan, or none at all.</p>
 <p><code>subscriptions.cancel_at_period_end</code> rather than an immediate delete: a cancelled subscription keeps serving mail until the period it was paid for runs out.</p>
+<h2 id="calendars">Calendars<a class="anchor" href="#calendars" aria-label="Link to this section">#</a></h2>
+<div class='table-wrap'><table><thead><tr>
+<th>Table</th>
+<th>Holds</th>
+</tr></thead><tbody>
+<tr>
+<td><code>calendars</code></td>
+<td>A mailbox's calendars, and the subscriptions among them</td>
+</tr>
+<tr>
+<td><code>calendar_objects</code></td>
+<td>One event, task or journal entry per row, as the client wrote it</td>
+</tr>
+</tbody></table></div>
+<p><code>calendar_objects.ical</code> is the text a client stored, served back byte for byte. <code>first_start</code> and <code>last_end</code> only narrow a time-range query; a recurring entry is found by expanding its rule, and <code>last_end</code> is NULL for a series with no end.</p>
+<p>A calendar's <code>sync_token</code> advances with every write in it, in the same transaction, and stamps the row written (<code>modseq</code>). A deleted entry stays as a tombstone (<code>deleted_at</code> set, <code>ical</code> emptied) so a syncing client learns it went.</p>
+<p><code>calendars.feed_url_enc</code> is a subscription's address, <strong>encrypted</strong>. It is the one stored credential of its kind, because a refresh that repeats cannot work without it; see <a href="calendar.html#subscribing-to-a-calendar-kept-elsewhere">Calendars</a>.</p>
+<p>Both tables are in Postgres, so <code>pg_dump</code> is their whole backup.</p>
 <h2 id="operations">Operations<a class="anchor" href="#operations" aria-label="Link to this section">#</a></h2>
 <div class='table-wrap'><table><thead><tr>
 <th>Table</th>
@@ -232,7 +250,7 @@ try{var t=localStorage.getItem("corsair-theme");if(t)document.documentElement.se
 <td>Blocked IPs</td>
 </tr>
 </tbody></table></div>
-<p><code>jobs.kind</code> is <code>domain.verify</code>, <code>transfer.run</code>, <code>quota.recompute</code>, or <code>retention.sweep</code>.</p>
+<p><code>jobs.kind</code> includes <code>domain.verify</code>, <code>transfer.run</code>, <code>quota.recompute</code>, <code>retention.sweep</code>, and <code>calendar.feeds</code>, which refreshes subscribed calendars.</p>
 <p><code>transfers</code> holds the source password <strong>encrypted</strong>, and erases it the moment the transfer reaches a terminal state. It is someone else's credential.</p>
 <h2 id="webhooks">Webhooks<a class="anchor" href="#webhooks" aria-label="Link to this section">#</a></h2>
 <div class='table-wrap'><table><thead><tr>
@@ -266,7 +284,7 @@ try{var t=localStorage.getItem("corsair-theme");if(t)document.documentElement.se
 <h2 id="querying-it-directly">Querying it directly<a class="anchor" href="#querying-it-directly" aria-label="Link to this section">#</a></h2>
 <figure class="code"><span class="code-lang">sh</span><pre><code>psql &quot;$DATABASE_URL&quot;</code></pre></figure>
 <p>Read freely. Write carefully — <code>uid_next</code>, <code>uid_validity</code>, and <code>is_owner</code> all have invariants the application depends on, and none of them are enforced by a check constraint that will save you.</p><nav class="pager"><a class="pager-prev" href="./cli.html"><span>Previous</span><strong>Command line</strong></a><a class="pager-next" href="./smtp-errors.html"><span>Next</span><strong>SMTP error lookup</strong></a></nav></main>
-<nav class="toc" aria-label="On this page"><p class="toc-title">On this page</p><ul><li class="toc-h2"><a href="#accounts">Accounts</a></li><li class="toc-h2"><a href="#mail-routing">Mail routing</a></li><li class="toc-h2"><a href="#messages">Messages</a></li><li class="toc-h2"><a href="#delivery">Delivery</a></li><li class="toc-h2"><a href="#filtering">Filtering</a></li><li class="toc-h2"><a href="#billing">Billing</a></li><li class="toc-h2"><a href="#operations">Operations</a></li><li class="toc-h2"><a href="#webhooks">Webhooks</a></li><li class="toc-h2"><a href="#types-that-will-catch-you-out">Types that will catch you out</a></li><li class="toc-h2"><a href="#migrations">Migrations</a></li><li class="toc-h2"><a href="#adding-a-table">Adding a table</a></li><li class="toc-h2"><a href="#querying-it-directly">Querying it directly</a></li></ul></nav>
+<nav class="toc" aria-label="On this page"><p class="toc-title">On this page</p><ul><li class="toc-h2"><a href="#accounts">Accounts</a></li><li class="toc-h2"><a href="#mail-routing">Mail routing</a></li><li class="toc-h2"><a href="#messages">Messages</a></li><li class="toc-h2"><a href="#delivery">Delivery</a></li><li class="toc-h2"><a href="#filtering">Filtering</a></li><li class="toc-h2"><a href="#billing">Billing</a></li><li class="toc-h2"><a href="#calendars">Calendars</a></li><li class="toc-h2"><a href="#operations">Operations</a></li><li class="toc-h2"><a href="#webhooks">Webhooks</a></li><li class="toc-h2"><a href="#types-that-will-catch-you-out">Types that will catch you out</a></li><li class="toc-h2"><a href="#migrations">Migrations</a></li><li class="toc-h2"><a href="#adding-a-table">Adding a table</a></li><li class="toc-h2"><a href="#querying-it-directly">Querying it directly</a></li></ul></nav>
 </div>
 </div>
 <footer class="colophon">

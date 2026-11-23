@@ -289,10 +289,11 @@ the connection rather than upgrade.
 
 ## Contacts (CardDAV)
 
-`src/carddav` serves `/dav/` and `/.well-known/carddav`; `src/contacts` is the
-store the webmail's autocomplete reads too. CalDAV is deliberately out of scope.
+`src/carddav` serves the address-book half of `/dav/`; `src/contacts` is the
+store the webmail's autocomplete reads too. The tree itself, the sign-in, and
+`/.well-known/carddav` are `src/dav`'s, shared with CalDAV (next section).
 
-**CardDAV is dispatched in `buildFetch` ahead of the Atlas router**, which knows
+**DAV is dispatched in `buildFetch` ahead of the Atlas router**, which knows
 no PROPFIND or REPORT and would hand an XML body to a JSON parser. It stays
 inside `fetch`, so `checkOrigin` still refuses a cross-site browser PUT (DAV
 clients send no Origin). **Basic auth only, never a cookie** — a cookie would
@@ -310,6 +311,171 @@ tombstone row; do not hard-delete a contact or sync clients never learn it went.
 
 **Cards are stored verbatim.** Clients compare what they read back to what they
 wrote; normalising a card makes every client see a conflict on its next sync.
+
+## Calendars (CalDAV, invitations, subscriptions)
+
+`src/dav` owns the `/dav/` tree: the well-known redirects, the Basic sign-in, the
+root and the principal. `src/carddav` and `src/caldav` are the two halves under
+it and share `src/dav/webdav`. `src/calendars` is the store, `src/ical` the
+iCalendar core, `src/invites` mail invitations, `src/calendars/feed`
+subscriptions. Everything in the contacts section about dispatch, cookies, the
+XML parser, sync tokens and verbatim storage holds here unchanged.
+
+**Recurrence is arithmetic on the wall clock, never on instants.** `src/ical/recur`
+walks a rule in "what the clock says, as if UTC" and the caller converts each
+result with the event's zone. Converting first makes a weekly nine o'clock drift
+an hour twice a year. `tests/icalrecur.test.ts` is the worked examples of
+RFC 5545 3.8.5.3 with the expected dates copied from the RFC, not produced by
+this code; keep it that way.
+
+**A time range is answered by expanding the rule.** `first_start` and `last_end`
+on `calendar_objects` only narrow the candidates; `last_end` is NULL for a series
+with no end. A query that trusts the columns alone loses every recurring event
+that started before the window.
+
+**This is not a scheduling server, and must not claim to be.** `calendar-auto-schedule`
+is not in the `DAV` header and there is no schedule inbox. A client that sees it
+stops mailing its own invitations and expects the server to; advertising it
+without implementing RFC 6638 means invitations silently never go.
+
+**Nothing that merely arrives is put on a calendar.** That is calendar spam.
+`receiveScheduling` in `src/invites` is the only thing mail does unattended, and
+it has three cases, each about an event already stored and each needing
+`authenticatedFrom` to be non-null: a REPLY from an attendee changes that
+attendee's own line; a CANCEL or an updated REQUEST must come from the stored
+organizer. `tests/invites.test.ts` has a forged twin for each. Do not add a
+fourth case that creates an event.
+
+**Authentic is not entitled.** A DKIM signature survives being sent on by
+somebody else, so "from the organizer" is not enough by itself. A CANCEL that
+lists attendees must list this mailbox (a removed guest forwarding their own
+removal cancelled it for everyone still invited). A REQUEST must still name
+the stored organizer on every component and still invite this mailbox (an
+update naming the *recipient* as organizer made the copy theirs to mail
+strangers about). Neither may be older than the copy held, a CANCEL's
+SEQUENCE is written onto the copy, and a cancelled event comes back only by a
+strictly newer REQUEST. The buttons on a message go through `speaksFor`, which
+is the same rule: a UID is known to everyone an event was ever sent to, and a
+message that only knows the UID must not replace or remove what is stored
+under it.
+
+**What a calendar object costs to read is bounded by work, not by output.**
+These were all measured, in seconds to hours of a single-threaded server, and
+the first arrives by mail from anyone: a VTIMEZONE whose own RRULE names every
+second (`isZoneRule` in `src/ical/zone` only walks the shape zones have, and
+the zone is built once per definition); a rule that tests 365 days to yield one
+date (`MAX_WORK` in `src/ical/recur` counts days tested and candidates built,
+where the older limits counted results); a content line of a hundred thousand
+parameters (`MAX_PARAMS`, and the list is appended in place); an XML tag that
+is a megabyte of spaces (the attribute pattern in `src/dav/xml` is sticky).
+`read()` in `src/invites` uses `parseIcal`, so a message is held to a stored
+object's limits *before* anything is built from it. The tests assert a time
+bound on each; a limit that counts output will pass every functional test and
+still be one of these.
+
+**A stored object must never be able to fail a listing.** `eventOf` ignores a
+DURATION that puts the end past year 9999, and the listing in
+`src/api/routes/calendar` builds each entry inside the try. One accepted update
+with `DURATION:P99999999999W` made every listing of that mailbox a 500 until
+the row was deleted by id.
+
+**A scheduling message may omit DTSTART.** RFC 5546 allows it on REPLY and
+CANCEL. `objectOf(calendar, true)` is the lenient read for messages; the strict
+one is for anything stored. Insisting on a start in both dropped every answer
+from clients that take the RFC at its word, with no error anywhere.
+
+**An answer is mailed before it is filed, and checked before it is mailed.**
+`answerInvite` sends the REPLY and only then writes the event, so the calendar
+never says "accepted" about an answer that could not be sent (unverified
+domain, spent daily limit). `planFiling` runs first and settles everything
+that could refuse the write: a message is read leniently and the store is
+strict, and finding that out after the REPLY had gone told the organizer
+"accepted" again on every retry while the calendar never showed it.
+
+**`prop()` in `src/ical` strips control characters from every value it builds.**
+A CR or LF in a title would otherwise end the property and start an injected
+one: the header-injection bug in calendar form. There is a test; keep it.
+
+**A subscription's address is a stored credential.** It is the one exception to
+the list below, because a recurring fetch cannot work without it. It is
+encrypted under its own key (`keyFor("feed")`), decrypted only in
+`src/calendars/feed`, absent from `calendarObject`, and kept out of error text.
+Each hop of a redirect goes through `safeFetch`, and never from HTTPS to HTTP.
+
+**`steady()` pins DTSTAMP before a feed is compared.** Some publishers stamp
+every export with the time it was made. Without the pin every refresh rewrites
+every object, the sync token moves, and every phone re-downloads the whole
+calendar hourly. `tests/calendarfeed.test.ts` asserts the token does not move.
+
+**A feed is split with a budget.** Each object carries the VTIMEZONEs it uses,
+so one large definition and many small events multiply: a quarter megabyte
+came to a hundred and seventy once split. `splitFeed` stops at one group past
+`MAX_OBJECTS` and at `MAX_SPLIT_BYTES` of output. `hrefFor` never gives two
+UIDs one name, or two events of a feed overwrite each other on every refresh.
+`refreshFeed` really does not throw now, and the batch runs four at a time
+under one deadline per feed.
+
+**`objectsByUid` leaves subscribed calendars out.** They are somebody else's
+record, and a message naming a UID from one must not be able to rewrite it.
+
+**The webmail edits what it knows and keeps the rest.** `reviseEvent` replaces
+the properties the editor has fields for and writes every other line back as it
+came. A rule the editor's menu cannot express arrives as `"keep"` and is sent
+back as `"keep"`; flattening it into a menu choice rewrites another client's
+recurrence.
+
+**Times and rules that come back as they were shown were not changed.**
+`draftOf` is given the form the event was read as, and sets `keepTimes` when
+the times match it and reuses the stored RRULE when the menu's choice does. The
+form cannot say everything a start can be: one written in UTC, or in a zone
+only its VTIMEZONE defines, is shown in another zone, and writing that back is
+a different DTSTART for the same moment. Read as a move, *renaming* such a
+series reset every answer and dropped its exceptions. The same went for a rule
+with a `WKST` the menu has no word for.
+
+**`PATCH` changes what it was sent.** Left out, a field keeps its value; the
+body is laid over the form the event reads as. The first version filled
+omitted fields with defaults, so a new title also emptied the guest list and
+mailed everyone a cancellation. `start`, `end` and `timezone` come together or
+are refused, because the zone a caller has in mind need not be the event's.
+Bodies are strict objects for the same reason: `attendee` for `attendees` is a
+422, not an event with no guests.
+
+**The calendar API has two callers, and the program one never holds a
+password.** `calendared` in `src/api/pipes` takes the webmail's session, or
+Basic with an app password carrying the `calendar` scope. `appPasswordOnly` in
+`src/apppasswords` makes `authenticateResolved` refuse the mailbox's own
+password for that protocol on every mailbox: for a linked mailbox it is the
+panel's. The scope is opt-in (`DEFAULT_APP_PASSWORD_SCOPES` leaves it out,
+and so does the panel's checkbox), because it is the one that can mail
+invitations over HTTP. An `Authorization` header never falls through to the
+cookie, and the `WWW-Authenticate` challenge is sent only in answer to
+credentials: the webmail calls these routes, and a challenge on its expired
+session would raise the browser's own password box.
+
+**Calendar storage is counted, and deletions are not kept for ever.**
+`calendars.bytes` moves in the same transaction as every write, so the
+mailbox's total (`MAX_MAILBOX_BYTES`) is fifty rows to add up. Tombstones go
+after ninety days or past five thousand a calendar, and `sync_floor` rises
+with them; sync-collection reads the floor *after* the changes it guards and
+answers an older token with `valid-sync-token`. Everything writes through
+`putObject` and `deleteObject`. A path that does not will drift the count.
+
+**One response holds a bounded amount.** A multistatus is built whole, so a
+REPORT that names `calendar-data` for a full calendar is the full calendar in
+memory. `DATA_BUDGET` in `src/dav/webdav` is decided from the `size` column
+before any text is read, a multiget answers each name once, and `heavy` lets
+four such responses be built at a time across the process. Listings by etag
+do not go through it.
+
+**The calendar has real paths** (`/webmail/calendar/week/2026-11-23`, plus
+`/event/<id>` for an open one), through `usePath` in `src/mail/app.tsx`. The mail
+view stays mounted and `hidden` behind it so returning keeps its state.
+
+**`autoFocus` inside `Dialog` is lost.** The dialog calls `showModal()` in an
+effect, after the child has mounted and tried to focus while still closed. Focus
+from a ref in an effect of the component that renders the `Dialog`; a parent's
+effect runs after its child's.
 
 ## Route ordering
 
@@ -360,7 +526,9 @@ applies. `webmail` refuses app passwords and ignores the requirement; a caller
 that passes *nothing* gets the requirement and only an all-scope app password,
 so a new listener that forgets fails closed. A new protocol needs a scope in
 `APP_PASSWORD_SCOPES` (and the column default) or its clients can only use
-unrestricted ones. Refusing the real password under the requirement still calls
+unrestricted ones. `calendar` is the exception to "and the column default":
+it is asked for by name and never included otherwise, and the HTTP API it opens
+takes nothing else. See the calendars section. Refusing the real password under the requirement still calls
 `spendVerifyTime` — `tests/apppasswords.test.ts` fails if it does not. Changing
 a password does not revoke them; disabling the mailbox does.
 
@@ -384,6 +552,10 @@ stated reason. Do not "fix" any of them by adding a column:
   reference come back.
 - **Transfer source passwords** — encrypted at rest and erased the moment the
   transfer reaches a terminal state. They are someone else's credential.
+
+One credential of this kind *is* kept, because the feature is a fetch that
+repeats: a subscribed calendar's address. See the calendars section for how it
+is held. It is not a precedent for the three above.
 
 Reset and recovery tokens are stored only as SHA-256 hashes, and redeemed with
 the `used_at IS NULL` predicate *inside* the UPDATE — checking it in a separate

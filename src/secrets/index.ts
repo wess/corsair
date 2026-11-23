@@ -44,7 +44,7 @@ import { config } from "../config/index.ts"
  * `JWT_SECRET`, so that remains the thing to protect, and changing it changes
  * them all.
  */
-export type Purpose = "session" | "mailsession" | "srs" | "transfer"
+export type Purpose = "session" | "mailsession" | "srs" | "transfer" | "feed"
 
 const SALT = "corsair/key-derivation/v1"
 const derived = new Map<string, Buffer>()
@@ -66,14 +66,22 @@ export const secretFor = (purpose: Purpose): string => keyFor(purpose).toString(
 
 const legacyTransferKey = (): Buffer => createHash("sha256").update(config.jwtSecret).digest()
 
-export const encryptSecret = (plain: string): string => {
+/**
+ * `purpose` picks the key. A transfer's source password and a subscribed
+ * calendar's address are sealed under different ones, so a ciphertext lifted
+ * from one column does not open as the other.
+ */
+export const encryptSecret = (plain: string, purpose: "transfer" | "feed" = "transfer"): string => {
   const iv = randomBytes(12)
-  const cipher = createCipheriv("aes-256-gcm", keyFor("transfer"), iv)
+  const cipher = createCipheriv("aes-256-gcm", keyFor(purpose), iv)
   const payload = cipher.update(plain, "utf8", "base64") + cipher.final("base64")
   return `${iv.toString("hex")}:${cipher.getAuthTag().toString("hex")}:${payload}`
 }
 
-export const decryptSecret = (encrypted: string): string => {
+export const decryptSecret = (
+  encrypted: string,
+  purpose: "transfer" | "feed" = "transfer",
+): string => {
   const [ivHex, tagHex, payload] = encrypted.split(":")
   if (!ivHex || !tagHex || !payload) return ""
 
@@ -82,6 +90,9 @@ export const decryptSecret = (encrypted: string): string => {
     decipher.setAuthTag(Buffer.from(tagHex, "hex"))
     return decipher.update(payload, "base64", "utf8") + decipher.final("utf8")
   }
+
+  // Nothing was ever sealed for a feed before per-purpose keys existed.
+  if (purpose !== "transfer") return open(keyFor(purpose))
 
   try {
     return open(keyFor("transfer"))

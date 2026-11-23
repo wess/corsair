@@ -29,13 +29,19 @@ type Listing = {
   totp_recommended?: boolean
 }
 
-const SCOPES: { id: string; label: string }[] = [
+/**
+ * `optIn` scopes start unchecked. The calendar API is for a script, lets its
+ * holder mail invitations as the mailbox, and is nothing a phone needs, so it is
+ * chosen on purpose rather than left on by default.
+ */
+const SCOPES: { id: string; label: string; optIn?: boolean }[] = [
   { id: "imap", label: "IMAP" },
   { id: "pop3", label: "POP3" },
   { id: "smtp", label: "SMTP" },
   { id: "jmap", label: "JMAP" },
-  { id: "dav", label: "Contacts" },
+  { id: "dav", label: "Contacts and calendars" },
   { id: "sieve", label: "Filters" },
+  { id: "calendar", label: "Calendar API", optIn: true },
 ]
 
 /**
@@ -248,7 +254,7 @@ const CreateAppPassword = ({
   onCreated: (password: string) => void
 }) => {
   const [name, setName] = useState("")
-  const [scopes, setScopes] = useState<string[]>(SCOPES.map((s) => s.id))
+  const [scopes, setScopes] = useState<string[]>(SCOPES.filter((s) => !s.optIn).map((s) => s.id))
   const [current, setCurrent] = useState("")
   const [error, setError] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)

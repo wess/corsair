@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { createAddress } from "../src/addresses/index.ts"
 import { buildFetch } from "../src/api/index.ts"
+import { editVcard, parseVcard } from "../src/contacts/index.ts"
 import {
   CARDDAV,
   CS,
@@ -11,8 +12,7 @@ import {
   parseXml,
   serializeXml,
   type XmlNode,
-} from "../src/carddav/xml/index.ts"
-import { editVcard, parseVcard } from "../src/contacts/index.ts"
+} from "../src/dav/xml/index.ts"
 import { db } from "../src/db/index.ts"
 
 /**
@@ -337,7 +337,7 @@ describe("authentication", () => {
     const res = await dav("PROPFIND", "/dav/", { as: [me, "wrong password"] })
     expect(res.status).toBe(401)
     const row = await db().one<{ count: string }>({
-      text: "SELECT count(*)::text AS count FROM auth_failures WHERE ip = $1 AND protocol = 'carddav' AND username = $2",
+      text: "SELECT count(*)::text AS count FROM auth_failures WHERE ip = $1 AND protocol = 'dav' AND username = $2",
       values: [ip, me],
     })
     expect(Number(row?.count)).toBe(1)

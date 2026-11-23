@@ -21,6 +21,7 @@ actually flow, keeping it healthy, and every protocol and endpoint it exposes.
 | Take a blank VPS to delivered mail | [Your first production server](tutorials/first-server.html) |
 | Move a domain off an existing provider | [Migrating from Google Workspace](tutorials/migrate-from-google.html) |
 | Send mail from an application, without a mailbox | [Sending API](sending.html) |
+| Sync a calendar to a phone, or script one | [Calendars (CalDAV)](calendar.html) |
 | Know what the host needs first | [Prerequisites](prerequisites.html) |
 | Look up an environment variable | [Configuration](configuration.html) |
 | Fix something that is broken | [Troubleshooting](troubleshooting.html) |
@@ -44,8 +45,8 @@ three in the morning.
 filters, webmail, migrations, deliverability, the sending API, and event hooks.
 
 **Reference** is exhaustive rather than narrative: the architecture, the HTTP
-API, each mail protocol's supported command set, the database schema, and the
-SMTP reply-code lookup.
+API, each mail protocol's supported command set, contacts and calendars, the
+database schema, and the SMTP reply-code lookup.
 
 ## What Corsair will not do for you
 
@@ -110,8 +111,10 @@ webhook endpoint if you configure one.
 **Not a managed service.** Nobody is watching your queue. If your IP lands on a
 blocklist, you are the one who files the delisting request.
 
-**Not a groupware suite.** There is no calendar, no contacts server, no chat.
-Corsair does email.
+**Not a groupware suite.** There are [contacts](contacts.html) and
+[calendars](calendar.html), because mail leans on both: an address book is what
+compose autocompletes from, and a meeting invitation is a message. There is no
+chat, no documents, no video. Corsair does email.
 
 **Not a spam-filtering product.** There is a heuristic scorer that files obvious
 junk into the Junk folder, and it is deliberately conservative — a false positive
@@ -1356,8 +1359,11 @@ Filters, forwarding rules, and vacation responders do not come across. Rebuild
 them as [Sieve filters](../filters.html); the
 [filter cookbook](filter-cookbook.html) has the common shapes.
 
-Contacts and calendars are not email and Corsair does not host them. Export them
-from Google and put them somewhere that does.
+Contacts and calendars come across by export and import. Export contacts as
+vCard and calendars as iCalendar from Google, then add them through any
+[CardDAV](../contacts.html) or [CalDAV](../calendar.html) client signed in to the
+new mailbox. To keep seeing a Google calendar you are not moving, subscribe to
+its secret iCal address from the webmail instead.
 
 ---
 
@@ -2851,6 +2857,7 @@ are what they are.
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `TRANSFER_ALLOW_PRIVATE` | `false` | Allow transfer sources on a trusted private network; verified TLS is still required |
+| `CALENDAR_FEED_ALLOW_PRIVATE` | `false` | Allow [subscribed calendars](calendar.html) to be fetched from private and loopback addresses |
 
 ## Webhooks
 
@@ -3222,10 +3229,11 @@ CNAMEs that let Thunderbird and Outlook configure themselves from an email addre
 alone. Optional, and worth publishing — the alternative is telling every user six
 hostnames.
 
-For contacts, a client that starts from an email address looks for a
-`_carddavs._tcp` SRV record on the domain (RFC 6764). Publish one only if the
-bare domain is not served by Corsair; the records are in
-[Contacts (CardDAV)](contacts.html#dns-for-discovery-from-the-address-alone).
+For contacts and calendars, a client that starts from an email address looks
+for `_carddavs._tcp` and `_caldavs._tcp` SRV records on the domain (RFC 6764).
+Publish them only if the bare domain is not served by Corsair; the records are in
+[Contacts (CardDAV)](contacts.html#dns-for-discovery-from-the-address-alone) and
+[Calendars (CalDAV)](calendar.html#dns-for-discovery-from-the-address-alone).
 
 ## Checking everything
 
@@ -4285,7 +4293,7 @@ stays small however much mail you handle.
 | `corsair_queue_depth` | `status` (`queued`, `deferred`, `sending`) | Deliveries waiting, read at scrape time |
 | `corsair_queue_oldest_age_seconds` | | Age of the oldest queued or deferred delivery |
 | `corsair_queue_overdue_age_seconds` | | How long the longest-waiting due delivery has been due |
-| `corsair_auth_attempts_total` | `protocol`, `result` (`ok`, `fail`, `banned`) | Logins |
+| `corsair_auth_attempts_total` | `protocol`, `result` (`ok`, `fail`, `banned`) | Logins. `protocol` includes `dav` (CardDAV and CalDAV) and `calendar` (the calendar API) |
 | `corsair_bans_active` | | IPs currently banned |
 | `corsair_connections_active` | `protocol` (`imap`, `pop3`) | Open client connections |
 | `corsair_commands_total` | `protocol`, `command` | Protocol commands; unknown names are `other` |
@@ -4427,6 +4435,46 @@ systemctl status corsair
 sudo ss -lntp | grep bun            # every listener came back
 curl -sf localhost:3000/api/plans   # the API answers
 ```
+
+## Upgrading to 0.5
+
+Calendars. Run the migration before restarting; nothing else needs action, but
+read the two items about app passwords.
+
+- **One migration**, `20261123000027_calendars`. Additive, with a `down.sql`.
+  It adds `calendars` and `calendar_objects`. A mailbox gets its first calendar
+  when something first asks for one, so there is no backfill.
+- **An app password with the contacts scope now opens calendars too.** CalDAV
+  is served from the same `/dav/` tree behind the same `dav` scope, which the
+  panel now labels **Contacts and calendars**. A password made for a phone's
+  address book can read and write that mailbox's calendars from this release
+  on. There was no calendar data before the upgrade for it to reach.
+- **A new scope, `calendar`, is never added by default.** It opens the
+  [calendar's HTTP API](calendar.html#calendar-api). Existing app passwords do
+  not have it, and a new one gets it only when it is ticked or named.
+- **Failed DAV sign-ins are recorded as `dav`**, not `carddav`, in
+  `auth_failures` and in the `protocol` label of `corsair_auth_attempts_total`.
+  Adjust an alert or a query that matched the old name.
+- **The worker runs one more job**, `calendar.feeds`, every fifteen minutes. It
+  fetches subscribed calendars that are due, so the server makes outbound HTTPS
+  requests to addresses users supply. They pass the same address checks as
+  webhooks. The retention sweep also drops calendar deletion records older than
+  ninety days.
+- **`/dav/` is now limited to 60 requests a second per mailbox**, contacts
+  included, and a CardDAV multiget to 1,000 cards. No client syncing normally
+  is near either.
+
+| Feature | Default | Where |
+| --- | --- | --- |
+| CalDAV at `/dav/` | On, with the panel's HTTPS listener | [Calendars](calendar.html) |
+| Calendar in the webmail | On for every mailbox that has an address book | [Webmail](webmail.html#calendar) |
+| Invitations by mail | On. Mail never adds an event by itself | [Invitations](calendar.html#invitations) |
+| Subscribed calendars | On. Private and loopback addresses refused (`CALENDAR_FEED_ALLOW_PRIVATE=false`) | [Subscriptions](calendar.html#subscribing-to-a-calendar-kept-elsewhere) |
+| Calendar API | On. Reached only by the webmail's session or an app password with the `calendar` scope | [Calendar API](calendar.html#calendar-api) |
+
+If a reverse proxy in front of the HTTP port allows a fixed list of methods, add
+`MKCALENDAR` beside the ones CardDAV already needed (`PROPFIND`, `PROPPATCH`,
+`REPORT`, `MKCOL`).
 
 ## Upgrading to 0.4
 
@@ -5221,6 +5269,12 @@ server chose, shown once and stored only as a SHA-256 hash.
 - **Scoped.** Each names the protocols it opens. A caller that names no protocol
   is only satisfied by an app password that opens all of them, so a protocol
   added later fails closed.
+- **One scope is never a default.** `calendar` opens the
+  [calendar's HTTP API](calendar.html#calendar-api), which can mail invitations
+  as the mailbox. It is included only when asked for by name, so a password
+  made for a phone does not carry it, and none that existed before it gained it.
+  That API in turn takes nothing but an app password with the scope: the
+  mailbox password is refused there on every mailbox, whatever its settings.
 - **Revocation is a delete.** It stops on every protocol at once. Changing the
   mailbox or account password deliberately leaves app passwords alone; disabling
   the mailbox or terminating the account stops them.
@@ -5293,6 +5347,53 @@ same private network. It is off by default because the safe case is the rarer
 one. Turning it on means a customer can point a webhook at your metadata service.
 
 Mailbox transfer sources use the same address checks, with a separate `TRANSFER_ALLOW_PRIVATE` switch that defaults to `false`. Transfers require verified TLS before credentials are sent. An authenticated SMTP relay also requires verified TLS; unauthenticated delivery to recipient MX servers retains opportunistic TLS for compatibility.
+
+## Calendars
+
+Calendars are reached four ways, and each is closed off separately.
+
+**By mail.** A meeting request is attacker-supplied like any other message.
+Nothing that merely arrives is put on a calendar. Mail changes one unattended
+in three cases only, each about an event already stored and each requiring the
+sender to pass SPF or DKIM aligned with the From address: an attendee's reply
+changes that attendee's own line, and a cancellation or an updated request is
+taken only from the event's stored organizer. A message in Junk is ignored.
+Each case has a forged twin in the test suite that must change nothing.
+
+**By CalDAV.** HTTP Basic through the same function as every mail protocol,
+never a cookie, so a DAV write cannot be made by cross-site request forgery.
+Another mailbox's path answers exactly as a missing one does. The XML parser
+refuses any DOCTYPE, so there are no entities to expand.
+
+**By the HTTP API.** A session cookie from the webmail, or an app password with
+the `calendar` scope over Basic, and never the mailbox password. A request that
+sends an `Authorization` header is judged on it alone. Every query is scoped to
+the mailbox in SQL, a field the API does not know is refused, and a change is
+conditional on the `etag` the caller read. See
+[Calendar API](calendar.html#calendar-api).
+
+**By a subscription.** The server fetches an address a user supplies, which is
+the request-forgery case above again. Each hop of a redirect goes through the
+same address checks, never from HTTPS down to HTTP, and
+`CALENDAR_FEED_ALLOW_PRIVATE` is off by default. The address is a credential
+for somebody else's calendar: it is encrypted at rest under its own key, is in
+no API response, and is kept out of error text.
+
+Text bound for an iCalendar property has its control characters stripped where
+the property is built, for the same reason header values are: a line break in a
+title would otherwise end the property and begin an injected one.
+
+**What it costs to read one is bounded too.** A calendar object is small and
+can be written to be expensive: a recurrence rule naming every second of every
+day, a time zone whose own rule does, a line with a hundred thousand
+parameters. Each was measured in seconds to hours of a single-threaded server
+before it was bounded, and the first arrives by mail from anyone. A rule is
+held to a budget of work rather than of results, a time zone's rule has to be
+the shape time zones have, and a message's calendar part is held to the limits
+of a stored object before anything is built from it. The same goes for
+storage: a mailbox's calendars have a byte limit, deletion records are not kept
+for ever, and one response holds a bounded amount. The limits are listed under
+[What is supported](calendar.html#what-is-supported).
 
 ## Browser sessions and resource limits
 
@@ -6128,10 +6229,14 @@ password.
 - Changing the mailbox password does **not** revoke app passwords. That is the
   point of them: you can rotate a password you think has leaked without
   re-entering it on every device.
-- Each can be limited to the protocols the client uses — IMAP, POP3, SMTP, JMAP,
-  contacts, or filters. A phone that only reads mail does not need SMTP.
-- They open the mail protocols only. The webmail and the panel are browser
-  sign-ins and always take the real password.
+- Each can be limited to the protocols the client uses: IMAP, POP3, SMTP, JMAP,
+  contacts and calendars, or filters. A phone that only reads mail does not
+  need SMTP.
+- **Calendar API** is a scope for scripts, and starts unticked. It opens the
+  [calendar's HTTP API](calendar.html#calendar-api) and nothing else, and it is
+  the only credential that API takes. Leave it off for a phone or a mail client.
+- They never open a browser sign-in. The webmail and the panel always take the
+  real password.
 - Disabling the mailbox stops them, along with everything else.
 
 Agent mailboxes do not have app passwords — their API key is already a revocable
@@ -6230,13 +6335,17 @@ Corsair advertises `IDLE`, so `set imap_idle = yes` works.
 Session resource at `https://mail.example.com/.well-known/jmap`, authenticated
 with HTTP Basic using the address and mailbox password. See [JMAP](jmap.html).
 
-## Contacts
+## Contacts and calendars
 
-Your address book syncs over CardDAV on the same HTTPS address as the panel —
-`https://mail.example.com/dav/`, the full address as the username, the mailbox
-password as the password. iOS, macOS Contacts, Thunderbird, and DAVx⁵ on Android
-all work; most need only the hostname. Step-by-step setup is in
-[Contacts (CardDAV)](contacts.html).
+Your address book and your calendars sync over CardDAV and CalDAV on the same
+HTTPS address as the panel: `https://mail.example.com/dav/`, the full address as
+the username, and the mailbox password or an app password with the **Contacts
+and calendars** scope as the password. iOS, macOS, Thunderbird, and DAVx⁵ on
+Android all work; most need only the hostname. Step-by-step setup is in
+[Contacts (CardDAV)](contacts.html) and [Calendars (CalDAV)](calendar.html).
+
+The webmail shows the same calendars, answers invitations from the message they
+arrive in, and can subscribe to a calendar kept with another provider.
 
 ## Roundcube, SnappyMail, and other webmail
 
@@ -6481,6 +6590,24 @@ Uploads are bounded by `MAX_MESSAGE_BYTES` (25 MB by default), which is the wire
 size after encoding. Base64 costs about a third, so a 25 MB limit is roughly an
 18 MB attachment.
 
+## Calendar
+
+**Calendar** in the sidebar opens the mailbox's [calendars](calendar.html) as a
+month, a week, or a list. Events can be made, moved and deleted there, one
+occurrence of a series or all of it, and guests added to an event are mailed an
+invitation.
+
+A message that carries an invitation shows it above the body, with **Accept**,
+**Maybe** and **Decline**. Answering mails the organizer and puts the event on
+the calendar; opening the message does neither.
+
+**Add a calendar** makes a new one or subscribes to one published elsewhere, and
+**Sync a phone or computer** shows what to enter on a device.
+
+Where you are is in the address: `/webmail/calendar/week/2026-11-23` is that
+week, and an open event adds its id. Back, forward and reload all return to the
+same view, and an event can be bookmarked.
+
 ## Using something else instead
 
 The IMAP and JMAP servers are standard. Roundcube, SnappyMail, and any JMAP
@@ -6492,8 +6619,9 @@ without a second thing to deploy. It is not trying to be Roundcube.
 
 ## What it deliberately does not have
 
-**No calendar.** There is no CalDAV server. Contacts are an address book shared
-with [CardDAV](contacts.html), used for recipient autocomplete.
+**No second copy of anything.** The [calendar](calendar.html) and the
+[address book](contacts.html) are the same rows CalDAV and CardDAV serve, so
+there is nothing to keep in step between the webmail and a phone.
 
 **No conversation threading beyond `thread_id`.** Messages carry a thread id and
 the API exposes it; the client lists messages rather than collapsing threads.
@@ -8181,8 +8309,12 @@ out.
 The panel API authenticates with the same session cookie a browser gets. If you
 are automating against it, sign in and keep the cookie.
 
-The one exception is the [sending API](sending.html) under `/api/emails`, which
-takes an API key, so an application can send without holding a panel login.
+Two parts of it take a credential made for a program instead. The
+[sending API](sending.html) under `/api/emails` takes an API key, so an
+application can send without holding a panel login. The
+[calendar API](calendar.html#calendar-api) takes an app password scoped to the
+calendar, so a script can book a meeting without holding anything that reads
+mail.
 
 ## Authentication
 
@@ -8202,8 +8334,8 @@ revoked session stops working immediately, which a stateless token cannot do.
 
 note Two identities
 This is the **user** identity — the control-panel login that owns domains. The
-webmail and JMAP endpoints use the **address** identity instead, with its own
-cookie or HTTP Basic. See [Core concepts](concepts.html).
+webmail, calendar and JMAP endpoints use the **address** identity instead, with
+its own cookie or HTTP Basic. See [Core concepts](concepts.html).
 
 ## Errors
 
@@ -8377,8 +8509,10 @@ The API token posted to `dns/publish` is used for that one call and never stored
 
 `PATCH` takes `require_app_passwords` to refuse the mailbox password over the mail
 protocols; it is refused while the mailbox has no app passwords. Creating one
-takes a `name` and optional `scopes` (`imap`, `pop3`, `smtp`, `jmap`, `dav`,
-`sieve`; all by default). The webmail has the same three under
+takes a `name` and optional `scopes`: `imap`, `pop3`, `smtp`, `jmap`, `dav`
+(contacts and calendars over CardDAV and CalDAV) and `sieve`, all of those by
+default, and `calendar`, which opens the [calendar API](calendar.html#calendar-api)
+and is only ever included by name. The webmail has the same three under
 `/api/mail/app-passwords`, where creating one also requires `current_password`.
 
 ### Filters
@@ -8567,6 +8701,31 @@ The last six are for a mailbox that is a
 
 Message bodies are sanitised server-side before this endpoint returns them.
 
+### Calendar
+
+The **address** identity again, by either of two credentials: the webmail's
+cookie, or HTTP Basic with an app password that has the `calendar` scope. The
+mailbox password is never accepted over Basic here. Fields, limits and status
+codes are in [Calendar API](calendar.html#calendar-api).
+
+| Method | Path | Does |
+| --- | --- | --- |
+| GET | `/api/mail/calendars` | List the mailbox's calendars |
+| POST | `/api/mail/calendars` | Create one, or with `url` subscribe to one published elsewhere |
+| PATCH | `/api/mail/calendars/:calendar_id` | Rename or recolour |
+| DELETE | `/api/mail/calendars/:calendar_id` | Delete, or unsubscribe |
+| POST | `/api/mail/calendars/:calendar_id/refresh` | Fetch a subscription now |
+| GET | `/api/mail/calendar/events` | Everything between `start` and `end`, recurrences expanded |
+| POST | `/api/mail/calendar/events` | Create an event. Takes `Idempotency-Key` |
+| GET | `/api/mail/calendar/events/:event_id` | One event |
+| PATCH | `/api/mail/calendar/events/:event_id` | Change what is sent, conditional on `etag` |
+| DELETE | `/api/mail/calendar/events/:event_id` | Remove it, or one occurrence |
+| POST | `/api/mail/calendar/events/:event_id/respond` | Answer an invitation on the calendar |
+| POST | `/api/mail/messages/:message_id/invitation` | Act on the invitation a message carries. Webmail cookie only |
+
+An app password with the `calendar` scope reaches the first eleven and nothing
+else under `/api/mail`.
+
 ### Payment provider webhook
 
 | Method | Path | Does |
@@ -8583,6 +8742,8 @@ Reads the body verbatim and verifies the signature before parsing.
 | POST | `/jmap` | JMAP method calls |
 | GET | `/jmap/download/:accountId/:blobId/:name` | Blob download |
 | POST | `/jmap/upload/:accountId` | Blob upload |
+| * | `/dav/` | CardDAV and CalDAV. See [Contacts](contacts.html) and [Calendars](calendar.html) |
+| GET | `/.well-known/carddav`, `/.well-known/caldav` | Redirect to `/dav/` |
 | GET | `/mail/config-v1.1.xml` | Thunderbird autoconfig |
 | POST | `/autodiscover/autodiscover.xml` | Outlook autodiscover |
 | GET | `/.well-known/mta-sts.txt` | MTA-STS policy |
@@ -9275,7 +9436,7 @@ mailbox password as Basic credentials.
 | | |
 | --- | --- |
 | `urn:ietf:params:jmap:vacationresponse` | Use a [Sieve filter](filters.html) |
-| `urn:ietf:params:jmap:calendars`, `contacts` | Corsair does email |
+| `urn:ietf:params:jmap:calendars`, `contacts` | Served over [CalDAV](calendar.html) and [CardDAV](contacts.html) instead |
 | `SearchSnippet/get` | |
 | Push (`EventSource`, `PushSubscription`) | Poll `Email/changes` |
 
@@ -9415,11 +9576,9 @@ extra port.
 | Username | the full email address |
 | Password | the mailbox password, the same one IMAP uses |
 
-note Contacts, not calendars.
-Corsair does not serve CalDAV. That is a decision rather than a gap still to be
-filled: contacts are what makes autocomplete work and what people expect to
-follow them between devices, while calendars are a large, quirky protocol for a
-mail server to take on. Use a dedicated calendar server alongside it.
+note Calendars live at the same address.
+[CalDAV](calendar.html) is served from the same `/dav/` path with the same
+sign-in, so a client that syncs both needs the server entered once.
 
 ## Setting up a client
 
@@ -9515,7 +9674,9 @@ the answer is a 409 rather than a silent overwrite.
 
 HTTP Basic, checked by the same code as IMAP, POP3, SMTP, and JMAP: failed
 attempts count towards the same per-IP ban, and a mailbox that is disabled or
-whose account is terminated cannot sign in here either.
+whose account is terminated cannot sign in here either. An app password needs
+the **Contacts and calendars** scope (`dav`), which opens CardDAV and
+[CalDAV](calendar.html) both.
 
 A browser session cookie is never accepted on `/dav/`. If it were, any site you
 visited could write to your address book through your browser. A browser on
@@ -9533,6 +9694,483 @@ _carddavs._tcp.example.com.  3600 IN TXT "path=/dav/"
 ```
 
 Optional. Without it, entering the server hostname works on every client above.
+
+---
+
+# Calendars (CalDAV)
+
+Source: https://wess.io/corsair/docs/calendar.html
+
+# Calendars (CalDAV)
+
+Every mailbox has calendars. Phones and desktop clients sync them over CalDAV
+([RFC 4791](https://datatracker.ietf.org/doc/html/rfc4791)), the webmail shows
+the same rows, and invitations are handled where they actually travel: in the
+mail. An event made on your phone is in the webmail on reload, and a meeting
+request you accept in the webmail is on your phone at its next sync.
+
+There are four parts, and they are useful separately:
+
+- **Hosted calendars.** As many as fifty per mailbox, each a CalDAV collection.
+- **Subscriptions.** A read-only copy of a calendar kept somewhere else, by its
+  iCalendar address. This is how a calendar at another provider shows up beside
+  yours.
+- **Invitations.** A meeting request in your inbox can be answered from the
+  message, and an event you create with guests mails them one.
+- **An API.** The same calendars over JSON for a script, with a credential that
+  opens nothing else. See [Calendar API](#calendar-api).
+
+CalDAV runs on the same HTTPS address as the panel and the webmail, under the
+same `/dav/` path as [contacts](contacts.html). There is no extra port.
+
+| Setting | Value |
+| --- | --- |
+| Server | the panel's hostname, e.g. `mail.example.com` |
+| Path | `/dav/` (clients that follow `/.well-known/caldav` find it alone) |
+| Username | the full email address |
+| Password | the mailbox password, or an app password with the **Contacts and calendars** scope (`dav`) |
+
+## Setting up a client
+
+The webmail shows these values for the signed-in mailbox under **Calendar →
+Sync a phone or computer**.
+
+### iPhone and iPad
+
+**Settings → Calendar → Accounts → Add Account → Other → Add CalDAV Account.**
+
+- **Server**: `mail.example.com`
+- **User Name**: you@example.com
+- **Password**: your mailbox password
+
+iOS finds the calendars through `/.well-known/caldav`. If it reports it cannot
+connect, open **Advanced Settings** and confirm **Use SSL** is on and the port is
+443.
+
+### macOS Calendar
+
+**Calendar → Settings → Accounts → +** (or **System Settings → Internet
+Accounts → Add Other Account**) **→ CalDAV account**. Choose **Manual** as the
+account type and enter the same three values as on iOS.
+
+### Thunderbird
+
+**Calendar → New Calendar → On the Network**. Enter your email address as the
+username and `https://mail.example.com/dav/` as the location. Thunderbird lists
+the calendars it finds and asks for the mailbox password.
+
+### Android (DAVx⁵)
+
+One DAVx⁵ account syncs contacts and calendars both. **+ → Login with URL and
+user name**:
+
+- **Base URL**: `https://mail.example.com/dav/`
+- **User name**: you@example.com
+- **Password**: your mailbox password
+
+## Subscribing to a calendar kept elsewhere
+
+In the webmail: **Calendar → Add a calendar → Subscribe to one**, and paste the
+calendar's iCalendar address. Every large calendar host publishes one per
+calendar, usually labelled a private or secret address in iCal format, under the
+calendar's sharing settings. A `webcal://` link works as it is.
+
+A subscription is a calendar like any other for reading: it is in the webmail,
+and it syncs to every CalDAV client the mailbox has, so adding it once reaches
+your phone as well. It is read-only everywhere. Events in it change where the
+calendar is published, and the copy here follows about once an hour.
+
+note Why subscriptions, and not a sign-in to the other provider.
+Reading a published feed needs no account with the other host, no OAuth client
+for whoever runs this server to register and keep approved, and no credential
+that could change anything. A two-way connection needs all three. For a
+self-hosted server that trade is a poor one, so it is not offered.
+
+**The address is a credential.** Whoever has it can read the calendar, so it is
+encrypted at rest, never returned by any API, and erased when you unsubscribe.
+The webmail shows the host it came from and nothing more.
+
+**A refresh that changes nothing writes nothing.** Some hosts stamp every export
+with the time it was produced. Those stamps are pinned before comparing, so your
+phone does not re-download the whole calendar every hour.
+
+A feed that fails keeps its last good copy, and the reason is shown on the
+calendar in the webmail. A feed may be up to 5 MB and 20,000 entries. Each
+entry is stored with the time zone definitions it uses, so a feed that would
+come to more than 30 MB that way is refused rather than copied.
+
+Private and loopback addresses are refused unless the operator sets
+`CALENDAR_FEED_ALLOW_PRIVATE=true`; redirects are followed, each hop checked the
+same way, and never from HTTPS down to HTTP.
+
+## Invitations
+
+An invitation is a message with a calendar part
+([RFC 6047](https://datatracker.ietf.org/doc/html/rfc6047)). The webmail reads
+that part and shows what it says on the message, with the actions that apply.
+
+**Answering one.** Accept, Maybe or Decline does two things: your answer is
+mailed to the organizer, and the event goes on your default calendar with that
+answer recorded. The answer is sent first, so the calendar never says "accepted"
+about a reply that could not go. A declined event stays on the calendar, marked
+declined, so you can change your mind.
+
+**Nothing that merely arrives is added to a calendar.** That is how calendar
+spam works wherever it is allowed. Mail may change a calendar with nobody at the
+keyboard in exactly three cases, each about an event that is already there and
+each requiring the sender to pass SPF or DKIM aligned with the From address:
+
+| Message | Requires | Effect |
+| --- | --- | --- |
+| A reply | The sender is an attendee of an event you organize | That attendee's own answer is recorded |
+| A cancellation | The sender is the event's organizer, and you are among those it tells | The event is marked cancelled |
+| An updated request | The sender is the event's organizer, it still names them as organizer, and it still invites you | The event is replaced; a new time asks for your answer again |
+
+A message in Junk is ignored for all three, and so is one about an older
+version of the event than the calendar holds. A signature proves who wrote a
+message, not who sent it on: a cancellation addressed to somebody else, or the
+original request replayed after the event was cancelled, is as authentic as the
+day it was signed and changes nothing here.
+
+**The buttons on a message obey the same rule.** When the event is already on
+your calendar, a message is offered as a way to change or remove it only if it
+comes from that event's organizer and is at least as new. A message that merely
+names the UID of an event you organize offers nothing.
+
+**Inviting people.** An event created with guests, in the webmail or through
+the [API](#calendar-api), mails each one a request, signed with the domain's
+DKIM key and counted against the mailbox's daily sending limit like any other
+mail. Changing the time, the place or the
+recurrence sends an update and resets their answers; changing only the title or
+the notes does not. Removing a guest sends them a cancellation, and deleting the
+event sends one to everybody.
+
+note Invitations from a phone.
+Corsair is not a scheduling server in the sense of
+[RFC 6638](https://datatracker.ietf.org/doc/html/rfc6638): there is no schedule
+inbox, and it does not send mail on behalf of an event a CalDAV client saves.
+A client that invites someone sends the invitation itself, through your mail
+account, which is what clients do against any server without that extension.
+
+## What is supported
+
+- **Discovery**: `/.well-known/caldav` redirects to `/dav/`;
+  `current-user-principal`, `calendar-home-set` and
+  `calendar-user-address-set` are answered so a client that only knows a
+  hostname gets the rest of the way.
+- **MKCALENDAR**, and the extended `MKCOL` some clients send instead, with a
+  name, description, colour, order, default time zone and component set.
+  **PROPPATCH** changes those afterwards, and **DELETE** removes a calendar and
+  everything in it.
+- **PROPFIND** at depth 0 and 1 on the principal, the home set, each calendar
+  and each entry, including `getctag` and `sync-token`.
+- **REPORT**: `calendar-query` with a time range, text matches on any property,
+  and tests for a nested component; `calendar-multiget`; and `sync-collection`
+  ([RFC 6578](https://datatracker.ietf.org/doc/html/rfc6578)), which reports
+  deletions as well as changes.
+- **GET, PUT, DELETE** with ETags. `If-Match` and `If-None-Match: *` are
+  honoured, so a client editing a stale copy gets a 412 rather than overwriting
+  a newer one.
+- **Events, tasks and journal entries** (`VEVENT`, `VTODO`, `VJOURNAL`), up to
+  **1 MB** each, one UID per entry and unique within its calendar. Entries are
+  stored and served back byte for byte. A mailbox's calendars hold **256 MB**
+  between them; past that a write that would add to it is a 507.
+- **Recurring events**, including overridden and excluded instances. A time
+  range is answered by expanding the rule, so a weekly meeting that started
+  years ago is found in next week's window.
+- **Time zones** by IANA name, by Windows name (what Exchange writes), and from
+  the `VTIMEZONE` an entry carries when its zone has no other definition.
+
+Some answers are bounded, and a client is told when it has reached one rather
+than given a short answer that looks complete:
+
+| | |
+| --- | --- |
+| Requests | 60 a second per mailbox across `/dav/`. Past it, 429 with `Retry-After` |
+| One response | 32 MB of entries' own text. A `calendar-query`, `sync-collection` or `PROPFIND` that asks for more is a 507 with `number-of-matches-within-limits`; in a `calendar-multiget` the entries that did not fit are each a 507, to be asked for again |
+| `calendar-multiget` | 5,000 names, each answered once however often it is named |
+| `calendar-query` | 5 seconds of matching, then the same 507. 40 filter tests |
+| Deleted entries | Remembered for 90 days, and the 5,000 most recent per calendar. A `sync-token` older than that gets `valid-sync-token` (403) and the client syncs from the start |
+| Recurrence rules | 1,500 times of day. A rule that names more, or one that costs more to expand than a thousand years of a daily rule, is read as ending there |
+
+Clients that sync by etag and fetch what changed, which is all of the ones
+above, never meet the 32 MB limit.
+
+## What is not
+
+- **No scheduling extension.** See the note above. Free-busy queries are not
+  answered either.
+- **No sharing** between mailboxes, and no delegation. Another mailbox's
+  calendars are a 404, exactly like ones that do not exist.
+- **No two-way connection** to a calendar hosted elsewhere. Subscriptions are
+  read-only.
+- **Reminders are the client's.** An alarm on an event is stored and synced, and
+  each device fires its own. The server sends no reminder mail.
+- **A time range on tasks matches every task.** The rules for placing a task in
+  time turn on four optional properties; a client is handed all of them rather
+  than risk hiding one.
+- **A range on one instance of a series is not split.** "This and following"
+  edits written by a client are stored and served, but the webmail offers "this
+  occurrence" and "the whole series".
+- **Alias, group, and agent addresses have no calendars**, for the same reasons
+  they have no address book.
+- **Not over JMAP.** `urn:ietf:params:jmap:calendars` is not advertised.
+
+## Calendar API
+
+The same calendars over JSON, for a script or an integration. The webmail is
+built on these routes, so everything it can do with a calendar a program can do
+too, and an event made here is on the phone at its next sync.
+
+```sh
+curl https://mail.example.com/api/mail/calendar/events \
+  -u you@example.com:abcd-efgh-jkmn-pqrs-tuvw \
+  -H 'content-type: application/json' \
+  -H 'idempotency-key: planning-2026-12-01' \
+  -d '{
+    "summary": "Planning",
+    "start": "2026-12-01T10:00",
+    "end": "2026-12-01T10:30",
+    "timezone": "Europe/Berlin",
+    "attendees": [{ "email": "sam@example.net" }]
+  }'
+```
+
+### The credential
+
+HTTP Basic, with the full address as the username and an
+[app password](client-setup.html#app-passwords) that has the **Calendar API**
+scope (`calendar`) as the password. Make one in the webmail's settings or on the
+address's App passwords tab in the panel.
+
+- **Never the mailbox password.** It is refused here for every mailbox, with no
+  setting to allow it. A script keeps its credential in a file, and for a
+  mailbox that shares its owner's account password that would be the password
+  to the panel.
+- **The scope is asked for by name.** An app password made without choosing
+  opens the mail protocols and not this API, and app passwords that existed
+  before the scope did not gain it.
+- **It opens the routes in the table below and nothing else.** Not mail, not
+  contacts, not CalDAV, and not the route that makes more app passwords.
+- **It can send mail as the mailbox**, because inviting people is mail. That is
+  the reason the scope is separate. Invitations are DKIM-signed and count
+  against the mailbox's daily sending limit like anything else it sends.
+- **Deleting the app password stops it at once**, and so does disabling the
+  mailbox. Changing the mailbox password does not.
+
+Failed attempts count towards the same per-IP ban as the mail protocols, and an
+unknown address costs the same time to refuse as a wrong secret. A request that
+carries an `Authorization` header is judged on that header alone: it never falls
+back to a browser session that happens to be signed in. A browser on another
+site that tries to change anything is refused before authentication, and no
+response from this API may be cached.
+
+The webmail's own session cookie is the other way in, and is what the webmail
+uses. A 401 carries a `WWW-Authenticate` challenge only when credentials were
+sent.
+
+### Limits
+
+| | |
+| --- | --- |
+| Requests | 30 a second per mailbox, shared with the webmail. A 429 carries `retry-after` |
+| Calendars | 50 per mailbox, subscriptions included |
+| Entries | 20,000 per calendar, 1 MB each, 256 MB per mailbox |
+| Guests | 100 per event |
+| One listing | 400 days, 20,000 stored entries, 5,000 occurrences, and two seconds of work; past any of the last three `truncated` is true |
+| Subscription fetches | One every 5 seconds per mailbox |
+| `Idempotency-Key` | 1 to 200 characters, remembered for 24 hours |
+
+### Endpoints
+
+| Method | Path | Does |
+| --- | --- | --- |
+| GET | `/api/mail/calendars` | List the mailbox's calendars |
+| POST | `/api/mail/calendars` | Create one (`name`, `color`), or subscribe (`url`, optional `name`, `color`). 201 |
+| PATCH | `/api/mail/calendars/:calendar_id` | Rename or recolour |
+| DELETE | `/api/mail/calendars/:calendar_id` | Delete with everything in it, or unsubscribe |
+| POST | `/api/mail/calendars/:calendar_id/refresh` | Fetch a subscription now |
+| GET | `/api/mail/calendar/events` | Everything between `start` and `end`, recurrences expanded. `calendar_id` narrows it to one calendar |
+| POST | `/api/mail/calendar/events` | Create an event. 201 |
+| GET | `/api/mail/calendar/events/:event_id` | One event. `recurrence_id` picks an occurrence; `tz` is the zone to show it in when its own has no name |
+| PATCH | `/api/mail/calendar/events/:event_id` | Change it. `scope: "one"` with `recurrence_id` changes a single occurrence |
+| DELETE | `/api/mail/calendar/events/:event_id` | Remove it, or with `scope=one&recurrence_id=` one occurrence |
+| POST | `/api/mail/calendar/events/:event_id/respond` | Answer an invitation already on the calendar: `status` is `accept`, `tentative` or `decline` |
+
+Every id is scoped to the mailbox in the query itself. Another mailbox's
+calendar or event is a 404, exactly like one that does not exist, on every
+route and as a `calendar_id` in a body or a filter. Alias, group and agent
+addresses have no calendar and get a 403.
+
+Errors use [the API's one shape](api.html#errors). A body with a field these
+routes do not know is a 422 rather than a field quietly ignored, so `attendee`
+for `attendees` cannot make an event with no guests and report success.
+
+### Calendars
+
+```json
+{
+  "object": "calendar",
+  "id": "0c0e3a52-6d1b-4f6a-9d7e-2b9c1c2f7a10",
+  "name": "Work",
+  "color": "#2f6fed",
+  "description": null,
+  "default": false,
+  "read_only": false,
+  "subscription": null,
+  "path": "/dav/calendars/<address id>/<name>/"
+}
+```
+
+`color` is `#RRGGBB` or `#RRGGBBAA`. `path` is where a CalDAV client finds the
+same calendar. A subscription has `read_only: true` and
+`subscription: { host, checked_at, error }`: the host the feed came from, never
+its address. The last calendar that can hold events cannot be deleted (409).
+
+Subscribing fetches the feed once before answering. An address that does not
+work is a 400 with the reason, and no calendar is left behind.
+
+### Listing events
+
+`start` and `end` are ISO 8601 instants or dates, at most 400 days apart. Each
+entry in `data` is one occurrence, sorted by start:
+
+```json
+{
+  "object": "event",
+  "id": "5f0f8f0e-8d43-4d0b-a1b2-6a4f6a0f8d11",
+  "calendar_id": "0c0e3a52-6d1b-4f6a-9d7e-2b9c1c2f7a10",
+  "uid": "7b1c...@example.com",
+  "summary": "Planning",
+  "location": "",
+  "status": "confirmed",
+  "my_status": null,
+  "organizer": { "email": "you@example.com", "name": "You", "me": true },
+  "attendee_count": 1,
+  "editable": true,
+  "start": "2026-12-01T09:00:00.000Z",
+  "end": "2026-12-01T09:30:00.000Z",
+  "all_day": false,
+  "recurrence_id": null,
+  "recurring": false,
+  "exception": false
+}
+```
+
+`start` and `end` are instants for a timed event, `YYYY-MM-DD` for an all-day
+one (with `end` exclusive), and a clock reading with no offset for an event
+that names no zone. `recurrence_id` identifies one occurrence of a series: pass
+it back to read, change or remove that occurrence alone. `my_status` is this
+mailbox's own answer when it is a guest. `editable` is false for a subscription
+and for somebody else's meeting, which can be answered or removed but not
+changed.
+
+### One event
+
+Reading one adds `etag`, `description`, `attendees` (each with `email`, `name`
+and `status`), `repeats` (the rule in words), `custom_recurrence`, and `form`:
+the event as the fields below, ready to edit and send back.
+
+### Creating and changing
+
+| Field | |
+| --- | --- |
+| `summary`, `location`, `description` | Text. 500, 1,000 and 10,000 characters |
+| `all_day` | Default false |
+| `start`, `end` | `YYYY-MM-DDTHH:MM` on the clock in `timezone`, or `YYYY-MM-DD` when all-day. `end` is exclusive |
+| `timezone` | An IANA name such as `Europe/Berlin`. Required unless all-day |
+| `recurrence` | `null`, or `{ freq, interval, by_day, count, until }` |
+| `attendees` | Up to 100 of `{ email, name }` |
+| `alarm` | Minutes before the start, or `null` |
+| `calendar_id` | Which calendar. The default one when left out of a create; on a change, moves the event |
+| `notify` | Default true. False saves the change and mails nobody about it |
+
+`recurrence.freq` is `daily`, `weekly`, `monthly` or `yearly`; `by_day` is for
+weekly (`"MO"`, `"TU"`, …); `count` and `until` (`YYYY-MM-DD`, inclusive) end it,
+and a rule with neither runs on. An event that repeats in a way those fields
+cannot say, because another client wrote its rule, reports
+`custom_recurrence: true` and `"keep"` in place of the object. Sending `"keep"`,
+or leaving `recurrence` out, leaves the rule exactly as it was written.
+
+**A create needs only `start`, `end` and `timezone`.** The mailbox is the
+organizer as soon as there is a guest.
+
+**A change leaves alone whatever it does not send.** `{ "summary": "New title" }`
+changes the title and nothing else. A field that is sent is the new value:
+`attendees` is the whole new list, and `[]` is nobody. When an event *is* comes
+as a set: `start` and `end` together, with `timezone` unless it is all-day. Sent
+apart they are a 400, because a clock reading means nothing without its zone.
+
+What a client other than this API wrote is kept as written. Times that come
+back unchanged are not restated, so renaming a series whose start another
+client wrote in UTC does not move it, and properties these fields have no word
+for are written back untouched.
+
+**Send the `etag` you read.** With it, a change made on a phone in the meantime
+is a 409 instead of a silent overwrite. `PATCH` takes `etag` in the body and
+`DELETE` as a query parameter. Without it the check is against the copy the
+server read while handling the request, which protects nothing the caller saw.
+
+**Send an `Idempotency-Key` with a create.** A caller that times out does not
+know whether the event was made. With the header, repeating the request answers
+with the event the first one made; without it a retry is a second event and a
+second invitation to every guest. The same key with a different body is a 409
+(`invalid_idempotent_request`), and one still in progress is a 409
+(`concurrent_idempotent_requests`). Keys belong to the mailbox that used them.
+
+Create, change and delete answers include `invitations: { sent, error }`. The
+event is saved even when its guests could not be mailed, and `error` says why:
+an unverified domain, or the day's sending limit. Which changes mail whom is
+under [Invitations](#invitations).
+
+### Status codes
+
+| Status | `name` | When |
+| --- | --- | --- |
+| 400 | `invalid_parameter` | A date, zone, colour, feed address or rule that is not one; times sent apart; an edit that would make an event larger than 1 MB; an answer to an invitation that is not addressed to this mailbox |
+| 400 | `invalid_idempotency_key` | An `Idempotency-Key` that is empty or over 200 characters |
+| 401 | `unauthorized` | No credential, a wrong one, the mailbox password, an app password without the scope, or a banned address |
+| 403 | `forbidden` | A write to a subscription; a change to an event somebody else organizes; a mailbox with no calendar |
+| 404 | `not_found` | No such calendar, event or occurrence, or not this mailbox's |
+| 409 | `conflict` | A stale `etag`; the last calendar; a full calendar or mailbox; the calendar limit |
+| 409 | `invalid_idempotent_request`, `concurrent_idempotent_requests` | See above |
+| 422 | `validation_error` | A body that is not the shape above, including a field that is not in it |
+| 429 | `rate_limit_exceeded` | Too many requests, or a subscription fetched too soon after the last |
+
+### Invitations on a message
+
+The webmail has one more route, and it takes the webmail's session only: an app
+password with the calendar scope cannot read mail, so it cannot reach an
+invitation that is still in a message.
+
+| Method | Path | Does |
+| --- | --- | --- |
+| POST | `/api/mail/messages/:message_id/invitation` | Act on the invitation a message carries: `action` is `accept`, `tentative`, `decline`, `add` or `remove` |
+
+`GET /api/mail/messages/:message_id` carries an `invitation` object when the
+message has a calendar part, with the event, whether this mailbox is invited,
+the copy on its calendar, and the `actions` that apply. Once an invitation is on
+the calendar, `respond` above answers it with either credential.
+
+## Authentication for CalDAV
+
+The same as [contacts](contacts.html): HTTP Basic through the code every mail
+protocol uses, so failed attempts count towards the same per-IP ban and app
+passwords work with the `dav` scope, which opens contacts and calendars both.
+The `calendar` scope is for the JSON API above and does not open CalDAV. A
+browser session cookie is never accepted on `/dav/`, and a browser on another
+site that tries a PUT or DELETE is refused before authentication.
+
+## DNS for discovery from the address alone
+
+Clients that start from `you@example.com` look for the CalDAV server under
+`example.com` ([RFC 6764](https://datatracker.ietf.org/doc/html/rfc6764)). If
+`example.com` is not served by Corsair, publish an SRV record pointing at it:
+
+```
+_caldavs._tcp.example.com.  3600  IN  SRV  0 1 443 mail.example.com.
+_caldavs._tcp.example.com.  3600  IN  TXT  "path=/dav/"
+```
 
 ---
 
@@ -9850,6 +10488,27 @@ none at all.
 `subscriptions.cancel_at_period_end` rather than an immediate delete: a cancelled
 subscription keeps serving mail until the period it was paid for runs out.
 
+## Calendars
+
+| Table | Holds |
+| --- | --- |
+| `calendars` | A mailbox's calendars, and the subscriptions among them |
+| `calendar_objects` | One event, task or journal entry per row, as the client wrote it |
+
+`calendar_objects.ical` is the text a client stored, served back byte for byte.
+`first_start` and `last_end` only narrow a time-range query; a recurring entry
+is found by expanding its rule, and `last_end` is NULL for a series with no end.
+
+A calendar's `sync_token` advances with every write in it, in the same
+transaction, and stamps the row written (`modseq`). A deleted entry stays as a
+tombstone (`deleted_at` set, `ical` emptied) so a syncing client learns it went.
+
+`calendars.feed_url_enc` is a subscription's address, **encrypted**. It is the
+one stored credential of its kind, because a refresh that repeats cannot work
+without it; see [Calendars](calendar.html#subscribing-to-a-calendar-kept-elsewhere).
+
+Both tables are in Postgres, so `pg_dump` is their whole backup.
+
 ## Operations
 
 | Table | Holds |
@@ -9861,8 +10520,8 @@ subscription keeps serving mail until the period it was paid for runs out.
 | `auth_failures` | Failed sign-ins, for banning |
 | `bans` | Blocked IPs |
 
-`jobs.kind` is `domain.verify`, `transfer.run`, `quota.recompute`, or
-`retention.sweep`.
+`jobs.kind` includes `domain.verify`, `transfer.run`, `quota.recompute`,
+`retention.sweep`, and `calendar.feeds`, which refreshes subscribed calendars.
 
 `transfers` holds the source password **encrypted**, and erases it the moment the
 transfer reaches a terminal state. It is someone else's credential.
@@ -10176,6 +10835,22 @@ If you would rather run something else, the IMAP and JMAP servers are standard.
 Roundcube and SnappyMail work against IMAP unchanged; any JMAP client can use
 the session resource at `/.well-known/jmap`.
 
+## Does it do calendars and contacts?
+
+Yes. Every mailbox has calendars and an address book, synced over CalDAV and
+CardDAV from the same hostname as the mail, so a phone needs one account for all
+three. The webmail shows the same calendars, and a meeting request is answered
+from the message it arrived in.
+
+A calendar kept with another provider is added by its iCalendar address and
+shows up beside yours, read-only. There is no sign-in to the other provider: a
+two-way connection would need an OAuth client that whoever runs the server
+registers and keeps approved, and a stored credential that can change things.
+
+Nothing that merely arrives is put on your calendar. Mail changes an event only
+when the event is already there and the sender is authenticated as its organizer
+or one of its guests. See [Calendars](docs/calendar.html).
+
 ## Does it support JMAP?
 
 Yes — RFC 8620 and RFC 8621. Session discovery, batched method calls with
@@ -10228,6 +10903,11 @@ session cookie, so anything the panel does is scriptable with `curl` after a
 
 Applications that only need to send mail use the [sending API](docs/sending.html)
 and a key instead, which is a separate credential with a much smaller reach.
+
+A script that only needs a calendar uses the
+[calendar API](docs/calendar.html#calendar-api) with an app password scoped to
+it. That credential reads no mail, is never the mailbox password, and is revoked
+by deleting it.
 
 ## Can an application send mail without a mailbox?
 

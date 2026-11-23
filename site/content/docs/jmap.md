@@ -181,7 +181,7 @@ mailbox password as Basic credentials.
 | | |
 | --- | --- |
 | `urn:ietf:params:jmap:vacationresponse` | Use a [Sieve filter](filters.html) |
-| `urn:ietf:params:jmap:calendars`, `contacts` | Corsair does email |
+| `urn:ietf:params:jmap:calendars`, `contacts` | Served over [CalDAV](calendar.html) and [CardDAV](contacts.html) instead |
 | `SearchSnippet/get` | |
 | Push (`EventSource`, `PushSubscription`) | Poll `Email/changes` |
 

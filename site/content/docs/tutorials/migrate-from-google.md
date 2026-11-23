@@ -213,5 +213,8 @@ Filters, forwarding rules, and vacation responders do not come across. Rebuild
 them as [Sieve filters](../filters.html); the
 [filter cookbook](filter-cookbook.html) has the common shapes.
 
-Contacts and calendars are not email and Corsair does not host them. Export them
-from Google and put them somewhere that does.
+Contacts and calendars come across by export and import. Export contacts as
+vCard and calendars as iCalendar from Google, then add them through any
+[CardDAV](../contacts.html) or [CalDAV](../calendar.html) client signed in to the
+new mailbox. To keep seeing a Google calendar you are not moving, subscribe to
+its secret iCal address from the webmail instead.

@@ -24,11 +24,9 @@ extra port.
 | Username | the full email address |
 | Password | the mailbox password, the same one IMAP uses |
 
-:::note Contacts, not calendars.
-Corsair does not serve CalDAV. That is a decision rather than a gap still to be
-filled: contacts are what makes autocomplete work and what people expect to
-follow them between devices, while calendars are a large, quirky protocol for a
-mail server to take on. Use a dedicated calendar server alongside it.
+:::note Calendars live at the same address.
+[CalDAV](calendar.html) is served from the same `/dav/` path with the same
+sign-in, so a client that syncs both needs the server entered once.
 :::
 
 ## Setting up a client
@@ -125,7 +123,9 @@ the answer is a 409 rather than a silent overwrite.
 
 HTTP Basic, checked by the same code as IMAP, POP3, SMTP, and JMAP: failed
 attempts count towards the same per-IP ban, and a mailbox that is disabled or
-whose account is terminated cannot sign in here either.
+whose account is terminated cannot sign in here either. An app password needs
+the **Contacts and calendars** scope (`dav`), which opens CardDAV and
+[CalDAV](calendar.html) both.
 
 A browser session cookie is never accepted on `/dav/`. If it were, any site you
 visited could write to your address book through your browser. A browser on
