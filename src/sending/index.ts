@@ -7,6 +7,7 @@ import { sign } from "../dkim/index.ts"
 import { activeDkimKey } from "../domains/index.ts"
 import {
   dailyQuotaExceeded,
+  forbidden,
   invalidAttachment,
   invalidFromAddress,
   invalidParameter,
@@ -18,7 +19,6 @@ import { type EventType, emit } from "../events/index.ts"
 import { rfcMessageId } from "../ids/index.ts"
 import * as mime from "../mime/index.ts"
 import { enqueue, releaseInline } from "../outbound/index.ts"
-import { withinDailyLimit } from "../plans/index.ts"
 import {
   isRecipientGone,
   parseBounceAddress,
@@ -35,6 +35,7 @@ import {
   mailLog,
   type Tag,
 } from "../schema/index.ts"
+import { recordComplaint, sendRefusal } from "../senders/index.ts"
 import { isSuppressed, normalizeRecipient, suppress } from "../suppressions/index.ts"
 
 /**
@@ -458,8 +459,9 @@ const record = async (
 // ---------------------------------------------------------------- create --
 
 export const createEmail = async (prepared: Prepared, sender: Sender): Promise<Email> => {
-  const limit = await withinDailyLimit(sender.userId, "outbound")
-  if (!limit.ok) throw dailyQuotaExceeded(limit.limit)
+  const refusal = await sendRefusal(sender.userId)
+  if (refusal?.kind === "held") throw forbidden(refusal.message)
+  if (refusal) throw dailyQuotaExceeded(refusal.limit)
 
   const email = (await db().one<Email>(
     from(emails)
@@ -715,6 +717,17 @@ export const applyReport = async (
         reason: "complaint",
         detail: verdict.detail,
         emailId: email.id,
+      })
+      // Counted toward the account's complaint rate, the same as one that
+      // arrives through a provider's feedback loop.
+      await recordComplaint({
+        userId: email.user_id,
+        domainId: email.domain_id,
+        recipient,
+        messageId: email.message_id,
+        feedbackType: report.kind === "arf" ? report.feedbackType : "abuse",
+        source: "api",
+        reportedBy: report.kind === "arf" ? report.reportedBy : null,
       })
       await record(email, "email.complained", {
         recipient,

@@ -1,0 +1,11 @@
+DROP INDEX IF EXISTS deliveries_message_id_idx;
+DROP TABLE IF EXISTS complaints;
+UPDATE deliveries SET status = 'queued', run_at = now() WHERE status = 'held';
+DROP INDEX IF EXISTS deliveries_held_idx;
+DROP INDEX IF EXISTS users_send_held_idx;
+ALTER TABLE users DROP CONSTRAINT IF EXISTS users_send_hold_reason_chk;
+ALTER TABLE users DROP COLUMN IF EXISTS send_pool;
+ALTER TABLE users DROP COLUMN IF EXISTS send_released_at;
+ALTER TABLE users DROP COLUMN IF EXISTS send_hold_detail;
+ALTER TABLE users DROP COLUMN IF EXISTS send_hold_reason;
+ALTER TABLE users DROP COLUMN IF EXISTS send_held_at;

@@ -10,8 +10,8 @@ import { emit } from "../events/index.ts"
 import { rfcMessageId } from "../ids/index.ts"
 import * as mime from "../mime/index.ts"
 import { enqueue } from "../outbound/index.ts"
-import { withinDailyLimit } from "../plans/index.ts"
 import { type Address, type Domain, mailLog } from "../schema/index.ts"
+import { sendRefusal } from "../senders/index.ts"
 import { deliver } from "../store/index.ts"
 
 export type MailboxSend = {
@@ -52,12 +52,9 @@ export const sendFromMailbox = async (
 
   const owner = await ownerOfDomain(domain.id)
   if (owner) {
-    const limit = await withinDailyLimit(owner, "outbound", address.daily_out_limit)
-    if (!limit.ok) {
-      throw invalidParameter(
-        `Daily sending limit of ${limit.limit} messages reached. Try again tomorrow.`,
-      )
-    }
+    const refusal = await sendRefusal(owner, address.daily_out_limit)
+    if (refusal?.kind === "held") throw forbidden(refusal.message)
+    if (refusal) throw invalidParameter(refusal.message)
   }
 
   // Bcc recipients are in the envelope but never in the headers — that is the

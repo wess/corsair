@@ -24,6 +24,7 @@ export type NotificationKind =
   | "address_recovery"
   | "quota_warning"
   | "referral_reward"
+  | "sending_held"
 
 const postmaster = () => `postmaster@${config.hostname}`
 

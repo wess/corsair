@@ -349,6 +349,69 @@ fail once a hop changes the message, which is the case ARC exists for. Only
 5. **Missing or mismatched PTR**, which is a permanent handicap rather than an
    event
 
+## Bad senders
+
+On a server with more than one account, the IP's reputation is shared: one
+account mailing a bought list can get everyone's mail refused. Corsair has three
+controls for that.
+
+- **The ramp.** For its first week a new account may send at most 100 messages a
+  day, whatever its plan allows. An account opened to send spam cannot send
+  enough in that week to get the IP listed.
+- **Automatic holds.** Every five minutes Corsair reads each account's last day
+  of deliveries. Sending pauses when 10% went to addresses that do not exist,
+  when 5% were refused as spam, or when there are three or more spam complaints
+  at 0.3% or more. Both the account and the instance owner are emailed.
+- **Manual holds**, from **Senders** in the owner's panel.
+
+A hold stops outbound mail only. The account can still sign in, its mailboxes
+still receive, and anything it had queued is kept instead of discarded. From
+**Senders**, the owner can **resume sending**, which delivers the waiting
+mail, or **discard** it. Discarding sends no bounces, because held mail is
+usually the spam that caused the hold. After a release, the automatic check
+counts only what happens after it, so the next check does not re-hold the
+account for the same numbers.
+
+### Complaints
+
+Spam complaints count against an account however its mail was sent. API sends
+receive them at their bounce address. For mail sent any other way, sign up for
+the providers' feedback loops and give them `FBL_ADDRESS` (by default
+`fbl@` your `CORSAIR_HOSTNAME`). Microsoft's is JMRP, and Yahoo's is the
+Complaint Feedback Loop. A report is applied only when its sender passes SPF or
+DKIM, and only when it names a message this server sent. Gmail sends no
+reports. Its complaint rate is visible only in Postmaster Tools.
+
+A refusal that is about the server's IP, such as a blocklist listing or
+Microsoft's IP bans, is not counted against whichever account happened to be
+sending. Every account's mail would have been refused the same way.
+
+### A second sending address
+
+`OUTBOUND_POOLS` gives Corsair more addresses to send from. With
+`SENDER_ISOLATE_POOL` set, accounts in their first week, and accounts
+released from a hold in the last week, send from that pool. If one of them
+damages its reputation, the main address keeps its own. An administrator can
+pin any account to a pool, or to the main address, from **Senders**.
+
+Corsair still makes every delivery itself, so bounces and refusals still count
+toward the account. A pool address needs what the main one has:
+
+- it must be bound on this host (or reach the internet through a tunnel that
+  leaves from the public IP);
+- the public IP needs a PTR record matching the pool's EHLO name, and an A
+  record for that name pointing back;
+- the IP must be in the SPF record at `MAIL_SPF_HOST`, which every hosted domain
+  includes.
+
+At startup, a pool whose address is not on this host is logged and left
+unused.
+
+The same controls are available over the API to the owner and system
+administrators: `GET /api/senders`, `GET /api/senders/:user_id`, and `POST`
+to `.../hold`, `.../release`, `.../purge` and `.../pool`. The thresholds are in
+[Configuration](configuration.html#outbound-abuse).
+
 ## What barely matters
 
 - The exact wording of your subject lines

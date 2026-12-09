@@ -34,6 +34,7 @@ import { jmapRoutes } from "./routes/jmap/index.ts"
 import { logRoutes } from "./routes/logs/index.ts"
 import { mailAdminRoutes } from "./routes/mailadmin/index.ts"
 import { recoveryRoutes } from "./routes/recovery/index.ts"
+import { senderRoutes } from "./routes/senders/index.ts"
 import { suppressionRoutes } from "./routes/suppressions/index.ts"
 import { transferRoutes } from "./routes/transfers/index.ts"
 import { webhookRoutes } from "./routes/webhooks/index.ts"
@@ -62,6 +63,7 @@ export const allRoutes = (): Route[] => [
   // Same reason: `/api/domains/:domain_id/admins` must be registered ahead of
   // the domain routes' own `:domain_id` patterns.
   ...wrapAll(adminRoutes),
+  ...wrapAll(senderRoutes),
   // And `/api/domains/:domain_id/reports/...`, for the same reason.
   ...wrapAll(authReportRoutes),
   ...wrapAll(domainRoutes),

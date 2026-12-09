@@ -610,6 +610,70 @@ try{var t=localStorage.getItem("corsair-theme");if(t)document.documentElement.se
 <p>Authenticated requests are limited per user; unauthenticated ones per IP. Sign-in and sign-up have their own tighter limit of <strong>5 per second per IP</strong>, since there is no principal yet.</p>
 <p>A 429 carries <code>retry-after</code>, <code>ratelimit-limit</code>, <code>ratelimit-remaining</code>, and <code>ratelimit-reset</code>.</p>
 <p><code>MAX_MESSAGE_BYTES</code> is the wire size after encoding. Base64 costs about a third, so 25 MB on the wire is roughly an 18 MB attachment.</p>
+<h2 id="outbound-abuse">Outbound abuse<a class="anchor" href="#outbound-abuse" aria-label="Link to this section">#</a></h2>
+<p>Every account sends from the same IP, so these protect each customer from the others. See <a href="deliverability.html#bad-senders">Bad senders</a>.</p>
+<div class='table-wrap'><table><thead><tr>
+<th>Variable</th>
+<th>Default</th>
+<th>What it does</th>
+</tr></thead><tbody>
+<tr>
+<td><code>SENDER_HOLD</code></td>
+<td><code>auto</code></td>
+<td><code>off</code> stops automatic holds. Manual holds still work</td>
+</tr>
+<tr>
+<td><code>SENDER_MIN_VOLUME</code></td>
+<td><code>25</code></td>
+<td>Finished deliveries in the last day before the bounce and refusal rates are read</td>
+</tr>
+<tr>
+<td><code>SENDER_BOUNCE_RATE</code></td>
+<td><code>0.1</code></td>
+<td>Share of deliveries to addresses that do not exist that pauses an account</td>
+</tr>
+<tr>
+<td><code>SENDER_REFUSAL_RATE</code></td>
+<td><code>0.05</code></td>
+<td>Share refused as spam or by policy that pauses an account</td>
+</tr>
+<tr>
+<td><code>SENDER_COMPLAINTS</code></td>
+<td><code>3</code></td>
+<td>Spam complaints in a day, together with the rate below, that pause an account</td>
+</tr>
+<tr>
+<td><code>SENDER_COMPLAINT_RATE</code></td>
+<td><code>0.003</code></td>
+<td>Complaints as a share of deliveries</td>
+</tr>
+<tr>
+<td><code>SENDER_RAMP_DAYS</code></td>
+<td><code>7</code></td>
+<td>How long a new account is held to the ramp. <code>0</code> turns the ramp off</td>
+</tr>
+<tr>
+<td><code>SENDER_RAMP_DAILY</code></td>
+<td><code>100</code></td>
+<td>Daily sending cap during the ramp, whatever the plan allows</td>
+</tr>
+<tr>
+<td><code>FBL_ADDRESS</code></td>
+<td><code>fbl@&lt;CORSAIR_HOSTNAME&gt;</code></td>
+<td>Where providers' feedback loops send spam complaints. Accepted whether or not its domain is hosted here</td>
+</tr>
+<tr>
+<td><code>OUTBOUND_POOLS</code></td>
+<td>—</td>
+<td>Extra sending addresses, <code>name=address@ehlo-name</code>, comma-separated</td>
+</tr>
+<tr>
+<td><code>SENDER_ISOLATE_POOL</code></td>
+<td>—</td>
+<td>The pool new accounts, and accounts released from a hold this week, send from</td>
+</tr>
+</tbody></table></div>
+<p>The instance owner and system administrators are exempt from the ramp and from automatic holds.</p>
 <h2 id="authentication-reports">Authentication reports<a class="anchor" href="#authentication-reports" aria-label="Link to this section">#</a></h2>
 <div class='table-wrap'><table><thead><tr>
 <th>Variable</th>
@@ -694,7 +758,7 @@ STORAGE_SECRET_ACCESS_KEY=...</code></pre></figure>
 # or
 docker compose up -d</code></pre></figure>
 <p>There is no reload signal. A mail server that reconfigures itself mid-connection is a source of bugs nobody enjoys.</p><nav class="pager"><a class="pager-prev" href="./installation.html"><span>Previous</span><strong>Installation</strong></a><a class="pager-next" href="./dns-setup.html"><span>Next</span><strong>DNS setup</strong></a></nav></main>
-<nav class="toc" aria-label="On this page"><p class="toc-title">On this page</p><ul><li class="toc-h2"><a href="#core">Core</a></li><li class="toc-h2"><a href="#mail-identity">Mail identity</a></li><li class="toc-h3"><a href="#dkim-rotation">DKIM rotation</a></li><li class="toc-h2"><a href="#listeners">Listeners</a></li><li class="toc-h3"><a href="#starttls-on-25-and-587">STARTTLS on 25 and 587</a></li><li class="toc-h2"><a href="#tls">TLS</a></li><li class="toc-h3"><a href="#built-in-acme">Built-in ACME</a></li><li class="toc-h2"><a href="#delivery">Delivery</a></li><li class="toc-h2"><a href="#forwarded-mail-arc">Forwarded mail (ARC)</a></li><li class="toc-h2"><a href="#storage">Storage</a></li><li class="toc-h2"><a href="#workers">Workers</a></li><li class="toc-h2"><a href="#payments">Payments</a></li><li class="toc-h2"><a href="#spam-filtering">Spam filtering</a></li><li class="toc-h2"><a href="#mailbox-transfers">Mailbox transfers</a></li><li class="toc-h2"><a href="#webhooks">Webhooks</a></li><li class="toc-h2"><a href="#limits">Limits</a></li><li class="toc-h2"><a href="#authentication-reports">Authentication reports</a></li><li class="toc-h2"><a href="#seeding">Seeding</a></li><li class="toc-h2"><a href="#a-production-starting-point">A production starting point</a></li><li class="toc-h2"><a href="#changing-configuration">Changing configuration</a></li></ul></nav>
+<nav class="toc" aria-label="On this page"><p class="toc-title">On this page</p><ul><li class="toc-h2"><a href="#core">Core</a></li><li class="toc-h2"><a href="#mail-identity">Mail identity</a></li><li class="toc-h3"><a href="#dkim-rotation">DKIM rotation</a></li><li class="toc-h2"><a href="#listeners">Listeners</a></li><li class="toc-h3"><a href="#starttls-on-25-and-587">STARTTLS on 25 and 587</a></li><li class="toc-h2"><a href="#tls">TLS</a></li><li class="toc-h3"><a href="#built-in-acme">Built-in ACME</a></li><li class="toc-h2"><a href="#delivery">Delivery</a></li><li class="toc-h2"><a href="#forwarded-mail-arc">Forwarded mail (ARC)</a></li><li class="toc-h2"><a href="#storage">Storage</a></li><li class="toc-h2"><a href="#workers">Workers</a></li><li class="toc-h2"><a href="#payments">Payments</a></li><li class="toc-h2"><a href="#spam-filtering">Spam filtering</a></li><li class="toc-h2"><a href="#mailbox-transfers">Mailbox transfers</a></li><li class="toc-h2"><a href="#webhooks">Webhooks</a></li><li class="toc-h2"><a href="#limits">Limits</a></li><li class="toc-h2"><a href="#outbound-abuse">Outbound abuse</a></li><li class="toc-h2"><a href="#authentication-reports">Authentication reports</a></li><li class="toc-h2"><a href="#seeding">Seeding</a></li><li class="toc-h2"><a href="#a-production-starting-point">A production starting point</a></li><li class="toc-h2"><a href="#changing-configuration">Changing configuration</a></li></ul></nav>
 </div>
 </div>
 <footer class="colophon">

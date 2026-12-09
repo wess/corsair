@@ -29,6 +29,7 @@ import {
   folders,
   mailLog,
 } from "../../schema/index.ts"
+import { applyFeedback, isFblAddress } from "../../senders/index.ts"
 import { applyReport, bounceTarget } from "../../sending/index.ts"
 import * as sieve from "../../sieve/index.ts"
 import { checkSpf, type DmarcPolicy, lookupDmarc, spfAligned } from "../../spf/index.ts"
@@ -117,6 +118,9 @@ export const validateRecipient = async (
   // A report for an API send, addressed to its bounce address. Accepted before
   // routing, and whether or not any mailbox by that name exists.
   if (await bounceTarget(address)) return null
+  // A provider's feedback loop, likewise: its domain is often this server's
+  // own hostname, which is not a hosted domain.
+  if (isFblAddress(address)) return null
 
   const route = await resolveRecipient(address)
 
@@ -650,6 +654,36 @@ export const handleMessage = async (
   let lastFailure: DeliveryOutcome | null = null
 
   for (const recipient of envelope.rcptTo) {
+    if (isFblAddress(recipient)) {
+      const result = await applyFeedback(normalized, mayBounceTo(results)).catch((e: unknown) => {
+        console.error("[corsair] could not apply a feedback report:", (e as Error).message)
+        return { applied: false, detail: "The report could not be processed." }
+      })
+      await db()
+        .execute(
+          from(mailLog).insert({
+            direction: "inbound",
+            status: "accepted",
+            mail_from: envelope.mailFrom,
+            rcpt_to: recipient,
+            subject,
+            message_id: messageId,
+            size: normalized.length,
+            remote_ip: ctx.remoteIp,
+            remote_host: results.reverseDns,
+            spf: results.spf,
+            dkim: results.dkim,
+            dmarc: results.dmarc,
+            spam_score: verdict.score,
+            code: 250,
+            detail: result.detail,
+          }),
+        )
+        .catch((e: unknown) => console.error("[corsair] mail_log insert failed:", e))
+      accepted++
+      continue
+    }
+
     // Checked ahead of routing, so a catch-all or a mailbox called `bounces`
     // never files a report that belongs to the queue.
     const target = await bounceTarget(recipient)

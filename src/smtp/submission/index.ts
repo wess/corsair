@@ -11,8 +11,8 @@ import { queueId, rfcMessageId } from "../../ids/index.ts"
 import { recordSent } from "../../mailsend/index.ts"
 import * as mime from "../../mime/index.ts"
 import { enqueue } from "../../outbound/index.ts"
-import { withinDailyLimit } from "../../plans/index.ts"
 import { type Address, addresses, type Domain, domains } from "../../schema/index.ts"
+import { sendRefusal } from "../../senders/index.ts"
 import { deliver } from "../../store/index.ts"
 import type { Envelope, Identity, Reply } from "../session/index.ts"
 
@@ -104,14 +104,13 @@ export const validateSender = async (
 
   const owner = await ownerOfDomain(identity.domain.id)
   if (owner) {
-    const limit = await withinDailyLimit(owner, "outbound", identity.address.daily_out_limit)
-    if (!limit.ok) {
-      return {
-        code: 451,
-        enhanced: "4.7.1",
-        message: `Daily sending limit of ${limit.limit} messages reached. Try again tomorrow.`,
-      }
+    const refusal = await sendRefusal(owner, identity.address.daily_out_limit)
+    // A hold is permanent from the client's point of view: a 4xx would sit in
+    // its outbox retrying silently, where a 5xx shows the person why.
+    if (refusal?.kind === "held") {
+      return { code: 550, enhanced: "5.7.1", message: refusal.message }
     }
+    if (refusal) return { code: 451, enhanced: "4.7.1", message: refusal.message }
   }
 
   if (identity.domain.status !== "active") {

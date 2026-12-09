@@ -45,7 +45,7 @@ export const releaseInline = async (storageKey: string | null): Promise<void> =>
   if (!storageKey) return
   const row = await db().one<{ count: string }>({
     text: `SELECT count(*)::text AS count FROM deliveries
-            WHERE storage_key = $1 AND status IN ('queued', 'sending', 'deferred')`,
+            WHERE storage_key = $1 AND status IN ('queued', 'sending', 'deferred', 'held')`,
     values: [storageKey],
   })
   if (Number(row?.count ?? 0) > 0) return
@@ -59,6 +59,18 @@ export const releaseInline = async (storageKey: string | null): Promise<void> =>
   // fortnight and orphans the objects — so the bucket grew by every message ever
   // sent. Only queue objects: a message in a mailbox is not this function's.
   if (storageKey.includes("/queue/")) await deleteRaw(storageKey)
+}
+
+/**
+ * The Message-ID header, in angle brackets like `rfcMessageId` writes it,
+ * read from the header block only. Recorded on every row so a provider's feedback report, which
+ * names the message by this, can be traced to the account that sent it.
+ */
+export const messageIdOf = (raw: string): string | null => {
+  const end = raw.indexOf("\r\n\r\n")
+  const head = end === -1 ? raw.slice(0, 64 * 1024) : raw.slice(0, end)
+  const found = head.match(/(?:^|\r\n)message-id:[ \t]*(?:\r\n[ \t]+)?<?([^\s<>]+)>?/i)
+  return found?.[1] ? `<${found[1].slice(0, 996)}>` : null
 }
 
 /**
@@ -97,7 +109,7 @@ export const enqueue = async (input: EnqueueInput): Promise<Delivery[]> => {
           address_id: input.addressId ?? null,
           domain_id: input.domainId ?? null,
           storage_key: key,
-          message_id: input.messageId ?? null,
+          message_id: input.messageId ?? messageIdOf(input.raw),
           mail_from: input.mailFrom,
           rcpt_to: rcpt,
           size: input.raw.length,

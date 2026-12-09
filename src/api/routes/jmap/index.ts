@@ -20,8 +20,8 @@ import { authResult, commandName, commands } from "../../../metrics/index.ts"
 import * as mime from "../../../mime/index.ts"
 import { enqueue } from "../../../outbound/index.ts"
 import { responseConn } from "../../../parts/index.ts"
-import { withinDailyLimit } from "../../../plans/index.ts"
 import { type Folder, folders, type Message, messages } from "../../../schema/index.ts"
+import { sendRefusal } from "../../../senders/index.ts"
 import { mayUseSender } from "../../../smtp/submission/index.ts"
 import { getRaw } from "../../../storage/index.ts"
 import { deliver, expunge, moveTo, setFlags } from "../../../store/index.ts"
@@ -904,15 +904,12 @@ const invoke = async (
 
         const owner = await ownerOfDomain(ctx.identity.domain.id)
         if (owner) {
-          const limit = await withinDailyLimit(
-            owner,
-            "outbound",
-            ctx.identity.address.daily_out_limit,
-          )
-          if (!limit.ok) {
+          const refusal = await sendRefusal(owner, ctx.identity.address.daily_out_limit)
+          if (refusal) {
             notCreated[key] = {
               type: "forbiddenToSend",
-              description: "Daily sending limit reached.",
+              description:
+                refusal.kind === "held" ? refusal.message : "Daily sending limit reached.",
             }
             continue
           }
