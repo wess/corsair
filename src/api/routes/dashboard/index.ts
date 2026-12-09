@@ -55,7 +55,9 @@ export const dashboardRoutes: Route[] = [
                JOIN domains d ON d.id = a.domain_id
                LEFT JOIN mail_log l ON l.address_id = a.id
                     AND l.created_at > now() - interval '30 days'
-              WHERE d.user_id = $1
+              -- A mailbox claimed on a shared domain is its holder's, not the
+              -- domain owner's, even though the owner holds the domain.
+              WHERE coalesce(a.user_id, d.user_id) = $1
               GROUP BY a.id, d.name, a.local_part
               ORDER BY count(l.id) FILTER (WHERE l.direction = 'outbound') DESC, email
               LIMIT 5`,

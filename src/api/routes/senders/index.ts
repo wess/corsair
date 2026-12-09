@@ -6,6 +6,7 @@ import { forbidden, invalidParameter, notFound } from "../../../errors/index.ts"
 import { releaseInline } from "../../../outbound/index.ts"
 import type { User } from "../../../schema/index.ts"
 import {
+  DELIVERY_ACCOUNT,
   hold,
   holdOf,
   poolNameFor,
@@ -79,10 +80,10 @@ const senderObject = (user: User, stats: SenderStats, heldCount: number) => {
 
 const heldCounts = async (): Promise<Map<string, number>> => {
   const rows = await db().all<{ user_id: string; count: string }>({
-    text: `SELECT d.user_id, count(*)::text AS count
+    text: `SELECT ${DELIVERY_ACCOUNT} AS user_id, count(*)::text AS count
              FROM deliveries q JOIN domains d ON d.id = q.domain_id
             WHERE q.status = 'held'
-            GROUP BY d.user_id`,
+            GROUP BY 1`,
     values: [],
   })
   return new Map(rows.map((r) => [r.user_id, Number(r.count)]))
@@ -166,7 +167,7 @@ export const senderRoutes: Route[] = [
       }>({
         text: `SELECT q.rcpt_to, q.mail_from, q.last_code, left(q.last_error, 500) AS last_error, q.updated_at
                FROM deliveries q JOIN domains d ON d.id = q.domain_id
-              WHERE d.user_id = $1 AND q.status = 'failed' AND q.mail_from <> ''
+              WHERE ${DELIVERY_ACCOUNT} = $1 AND q.status = 'failed' AND q.mail_from <> ''
               ORDER BY q.updated_at DESC
               LIMIT 25`,
         values: [user.id],

@@ -1,6 +1,6 @@
 import { from } from "@wess/atlas/db/query"
 import { get, json, post, type Route, text } from "@wess/atlas/server"
-import { ownerOfDomain } from "../../../addresses/index.ts"
+import { accountOf } from "../../../addresses/index.ts"
 import { reserveSends } from "../../../agents/index.ts"
 import {
   authenticateAddress,
@@ -902,7 +902,7 @@ const invoke = async (
           continue
         }
 
-        const owner = await ownerOfDomain(ctx.identity.domain.id)
+        const owner = await accountOf(ctx.identity.address, ctx.identity.domain.id)
         if (owner) {
           const refusal = await sendRefusal(owner, ctx.identity.address.daily_out_limit)
           if (refusal) {

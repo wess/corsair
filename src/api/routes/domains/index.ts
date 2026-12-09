@@ -5,6 +5,7 @@ import {
   administeredDomain,
   administeredDomainIds,
   grantFor,
+  isSystemAdmin,
   ownedDomain,
 } from "../../../access/index.ts"
 import { config } from "../../../config/index.ts"
@@ -18,7 +19,7 @@ import {
   syncRecords,
   zoneFile,
 } from "../../../domains/index.ts"
-import { conflict, invalidParameter, notFound } from "../../../errors/index.ts"
+import { conflict, forbidden, invalidParameter, notFound } from "../../../errors/index.ts"
 import { emit } from "../../../events/index.ts"
 import { paginate, parsePageQuery } from "../../../pagination/index.ts"
 import { requireFeature } from "../../../plans/index.ts"
@@ -330,6 +331,7 @@ export const domainRoutes: Route[] = [
       body: z.object({
         dmarc_policy: z.enum(["none", "quarantine", "reject"]).optional(),
         self_service_enabled: z.boolean().optional(),
+        open_signup: z.boolean().optional(),
       }),
       before: authedWithPlan,
       assigns: {} as never,
@@ -340,12 +342,18 @@ export const domainRoutes: Route[] = [
       if (c.body.self_service_enabled !== undefined) {
         requireFeature(entitlementFrom(c), "self_service", "self-service features")
       }
+      // Handing out addresses to strangers is running a free mail service on
+      // this server's IP. That is the operator's decision, not a customer's.
+      if (c.body.open_signup !== undefined && !(await isSystemAdmin(principalOf(c).userId))) {
+        throw forbidden("Only the server's operator can open a domain to signups.")
+      }
 
       const patch: Record<string, unknown> = { updated_at: new Date() }
       if (c.body.dmarc_policy !== undefined) patch.dmarc_policy = c.body.dmarc_policy
       if (c.body.self_service_enabled !== undefined) {
         patch.self_service_enabled = c.body.self_service_enabled
       }
+      if (c.body.open_signup !== undefined) patch.open_signup = c.body.open_signup
 
       const updated = await db().one<Domain>(
         from(domains)

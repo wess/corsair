@@ -1,5 +1,5 @@
 import { from } from "@wess/atlas/db/query"
-import { folderBySpecialUse, ownerOfDomain } from "../addresses/index.ts"
+import { accountOf, folderBySpecialUse } from "../addresses/index.ts"
 import { AGENT_DAILY_SENDS, reserveSends } from "../agents/index.ts"
 import { recordCorrespondents } from "../correspondents/index.ts"
 import { db } from "../db/index.ts"
@@ -50,7 +50,7 @@ export const sendFromMailbox = async (
     throw invalidParameter(`${domain.name} is not verified yet. Finish DNS setup before sending.`)
   }
 
-  const owner = await ownerOfDomain(domain.id)
+  const owner = await accountOf(address, domain.id)
   if (owner) {
     const refusal = await sendRefusal(owner, address.daily_out_limit)
     if (refusal?.kind === "held") throw forbidden(refusal.message)

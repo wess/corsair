@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import type { Me } from "../app.tsx"
+import { type Me, navigate } from "../app.tsx"
 import { Card, ErrorText, Field, Spinner } from "../components/index.tsx"
 import { get, post } from "../lib/api.ts"
 
@@ -27,9 +27,14 @@ export const AuthPage = ({
   // arrives; the toggle stays hidden until then rather than appearing and then
   // vanishing, which reads as a glitch.
   const [signupsOpen, setSignupsOpen] = useState<boolean | undefined>(undefined)
+  // Whether any domain here offers free addresses (see /join).
+  const [freeOffered, setFreeOffered] = useState(false)
 
   useEffect(() => {
     let live = true
+    get<{ data: unknown[] }>("/api/mailboxes/domains")
+      .then((r) => live && setFreeOffered(r.data.length > 0))
+      .catch(() => {})
     get<{ open: boolean }>("/api/auth/signups")
       .then((r) => live && setSignupsOpen(r.open))
       // A server too old to have the endpoint, or one that is briefly
@@ -165,6 +170,15 @@ export const AuthPage = ({
             {mode === "login" && (
               <button type="button" className="btn btn-ghost btn-sm" onClick={onForgot}>
                 Forgot your password?
+              </button>
+            )}
+            {freeOffered && mode === "login" && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => navigate("/join")}
+              >
+                Get a free address
               </button>
             )}
             {signupsOpen && (

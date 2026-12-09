@@ -39,6 +39,8 @@ type Domain = {
   verification_token?: string
   dmarc_policy?: string
   self_service_enabled?: boolean
+  open_signup?: boolean
+  can_open_signup?: boolean
   // Absent on the list endpoint; only the detail response carries it.
   can_manage_domain?: boolean
   fallback_domain?: { id: string; name: string } | null
@@ -261,6 +263,9 @@ export const DomainDetailPage = ({ id }: { id: string }) => {
       {tab === "dns" && <DnsTab domain={data} onChecked={reload} />}
       {tab === "client" && <ClientConfigTab domain={data} />}
       {tab === "self-service" && <SelfServiceTab domain={data} onSaved={reload} />}
+      {tab === "self-service" && data.can_open_signup && (
+        <OpenSignupCard domain={data} onSaved={reload} />
+      )}
     </div>
   )
 }
@@ -1036,6 +1041,55 @@ const SelfServiceTab = ({ domain, onSaved }: { domain: Domain; onSaved: () => vo
       </label>
 
       {!gated && <ErrorText error={error} />}
+    </Card>
+  )
+}
+
+/**
+ * Shown to the server's operator only. Opening a domain lets anyone claim a
+ * free mailbox on it at /app/join, each its own account on the free plan.
+ */
+const OpenSignupCard = ({ domain, onSaved }: { domain: Domain; onSaved: () => void }) => {
+  const [open, setOpen] = useState(Boolean(domain.open_signup))
+  const [error, setError] = useState<unknown>(null)
+  const [busy, setBusy] = useState(false)
+
+  return (
+    <Card title="Free addresses">
+      <p className="muted" style={{ marginTop: 0 }}>
+        Let anyone claim an address on {domain.name} from the sign-up page. Each one is its own
+        account on the free plan: its own storage, its own sending limit, sent from the isolated
+        address when one is configured, and paused on its own if its mail bounces or draws
+        complaints.
+      </p>
+      <label className="row" style={{ gap: 8, cursor: "pointer" }}>
+        <input
+          type="checkbox"
+          checked={open}
+          disabled={domain.status !== "active"}
+          onChange={async (e) => {
+            const next = e.target.checked
+            setOpen(next)
+            setBusy(true)
+            setError(null)
+            try {
+              await patch(`/api/domains/${domain.id}`, { open_signup: next })
+              onSaved()
+            } catch (err) {
+              setOpen(!next)
+              setError(err)
+            } finally {
+              setBusy(false)
+            }
+          }}
+        />
+        <span>Open {domain.name} for sign-ups</span>
+        {busy && <Spinner />}
+      </label>
+      {domain.status !== "active" && (
+        <p className="hint">The domain must be verified before it can be opened.</p>
+      )}
+      <ErrorText error={error} />
     </Card>
   )
 }

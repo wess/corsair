@@ -65,6 +65,8 @@ export const userObject = (
   referral_code: string
   notification_prefs: Record<string, boolean>
   sending_hold: { reason: string; detail: string | null; held_at: string } | null
+  /** Holds one free mailbox on a shared domain rather than domains of its own. */
+  shared_mailbox: boolean
   created_at: string
 } => ({
   object: "user",
@@ -92,6 +94,7 @@ export const userObject = (
         held_at: user.send_held_at.toISOString(),
       }
     : null,
+  shared_mailbox: Boolean(user.shared_domain_id),
   created_at: user.created_at.toISOString(),
 })
 
@@ -135,9 +138,12 @@ export const domainObject = (
 ) => ({
   ...domainListItem(domain),
   can_manage_domain: Boolean(extra.grant?.owns || extra.grant?.system),
+  // Opening a domain to signups is the operator's alone. See src/mailboxes.
+  can_open_signup: Boolean(extra.grant?.system),
   verification_token: domain.verification_token,
   dmarc_policy: domain.dmarc_policy,
   self_service_enabled: domain.self_service_enabled,
+  open_signup: domain.open_signup,
   fallback_domain: extra.fallback ? { id: extra.fallback.id, name: extra.fallback.name } : null,
   address_count: extra.addressCount ?? 0,
   verified_at: domain.verified_at?.toISOString() ?? null,

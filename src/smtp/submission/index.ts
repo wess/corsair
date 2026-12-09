@@ -1,5 +1,5 @@
 import { from } from "@wess/atlas/db/query"
-import { folderBySpecialUse, ownerOfDomain } from "../../addresses/index.ts"
+import { accountOf, folderBySpecialUse, ownerOfDomain } from "../../addresses/index.ts"
 import { reserveSends } from "../../agents/index.ts"
 import { authenticateAddress, type MailIdentity } from "../../auth/index.ts"
 import { config } from "../../config/index.ts"
@@ -66,6 +66,10 @@ export const mayUseSender = async (identity: MailIdentity, address: string): Pro
 
   const owner = await ownerOfDomain(identity.domain.id)
   if (!owner) return false
+  // A mailbox claimed on a shared domain is its own account, not the domain
+  // owner's. "Your other addresses" here would be the owner's: every mailbox on
+  // every domain the owner hosts.
+  if (identity.address.user_id && identity.address.user_id !== owner) return false
 
   const domain = await db().one<Domain>(
     from(domains).where((q) => [q("name").equals(domainName), q("user_id").equals(owner)]),
@@ -102,7 +106,7 @@ export const validateSender = async (
     }
   }
 
-  const owner = await ownerOfDomain(identity.domain.id)
+  const owner = await accountOf(identity.address, identity.domain.id)
   if (owner) {
     const refusal = await sendRefusal(owner, identity.address.daily_out_limit)
     // A hold is permanent from the client's point of view: a 4xx would sit in
@@ -258,7 +262,7 @@ export const handleMessage = async (
 
   const parsed = mime.parseMessage(signed)
   await recordSent({
-    owner: await ownerOfDomain(identity.domain.id),
+    owner: await accountOf(identity.address, identity.domain.id),
     domainId: identity.domain.id,
     addressId: identity.address.id,
     mailFrom: envelope.mailFrom,

@@ -265,6 +265,22 @@ on purpose: a relay would answer 250 and keep the bounces out of the stats. A
 pool address that is not on the host is dropped at startup, not used.
 `tests/senders.test.ts` pins each of these.
 
+**A mailbox's account pays for it, not the domain's owner.** `src/mailboxes`
+lets anyone claim `name@<domain>` on a domain with `open_signup` (set only by
+the instance owner or a system admin), and each claim is its own account
+linked through `addresses.user_id`. Everything charged to "the account" uses
+`accountOf` in `src/addresses` (`coalesce(a.user_id, d.user_id)` in SQL,
+`DELIVERY_ACCOUNT` in `src/senders` for queue rows): storage, daily limits,
+`sendRefusal`, sender stats, holds, pools, the mail log and webhooks. Before
+this a linked mailbox's account was always the domain owner, so the rule
+changes nothing for existing rows, and a new path that reaches for
+`ownerOfDomain` instead charges a stranger's mail to the operator, who is
+exempt from holds. `mayUseSender` refuses anything but its own address to a
+mailbox whose account is not the domain's owner; the "your other addresses"
+rule would otherwise hand it every mailbox the owner hosts. A shared account
+with no subscription is on the `FREE_PLAN` plan, and sends from
+`SENDER_ISOLATE_POOL` for good. `tests/mailboxes.test.ts` pins each of these.
+
 **A trusted correspondent needs authentication, not just an address.**
 `authenticatedFrom` in `src/smtp/inbound` returns the From address only when SPF
 or DKIM passes aligned with its domain, and the −5 and the greylist skip key on

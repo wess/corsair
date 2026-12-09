@@ -343,10 +343,21 @@ others. See [Bad senders](deliverability.html#bad-senders).
 | `SENDER_RAMP_DAILY` | `100` | Daily sending cap during the ramp, whatever the plan allows |
 | `FBL_ADDRESS` | `fbl@<CORSAIR_HOSTNAME>` | Where providers' feedback loops send spam complaints. Accepted whether or not its domain is hosted here |
 | `OUTBOUND_POOLS` | — | Extra sending addresses, `name=address@ehlo-name`, comma-separated |
-| `SENDER_ISOLATE_POOL` | — | The pool new accounts, and accounts released from a hold this week, send from |
+| `SENDER_ISOLATE_POOL` | — | The pool new accounts, accounts released from a hold this week, and every free address on a shared domain send from |
 
 The instance owner and system administrators are exempt from the ramp and from
 automatic holds.
+
+## Free addresses
+
+Mailboxes anyone can claim on a domain you open to sign-ups. See
+[Free addresses](freeaddresses.html).
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `FREE_PLAN` | `free` | Key of the plan a free address is on until it subscribes. Falls back to the trial plan if no plan has it |
+| `MAILBOX_SIGNUPS_PER_IP` | `3` | Free addresses one client address may claim a day. `0` turns the limit off |
+| `MAILBOX_SIGNUPS_DAILY` | `200` | Free addresses claimed a day across the server. `0` turns the limit off |
 
 ## Authentication reports
 

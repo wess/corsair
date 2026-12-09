@@ -418,6 +418,7 @@ describe("pools", () => {
       is_owner: false,
       is_admin: false,
       send_released_at: null,
+      shared_domain_id: null,
     }
     expect(poolNameFor(young)).toBeNull()
     expect(poolNameFor({ ...young, send_pool: "isolated" })).toBeNull()

@@ -33,6 +33,7 @@ import { hookRoutes } from "./routes/hooks/index.ts"
 import { jmapRoutes } from "./routes/jmap/index.ts"
 import { logRoutes } from "./routes/logs/index.ts"
 import { mailAdminRoutes } from "./routes/mailadmin/index.ts"
+import { mailboxRoutes } from "./routes/mailboxes/index.ts"
 import { recoveryRoutes } from "./routes/recovery/index.ts"
 import { senderRoutes } from "./routes/senders/index.ts"
 import { suppressionRoutes } from "./routes/suppressions/index.ts"
@@ -51,6 +52,7 @@ import { webmailHostRoutes } from "./routes/webmailhost/index.ts"
  */
 export const allRoutes = (): Route[] => [
   ...wrapAll(authRoutes),
+  ...wrapAll(mailboxRoutes),
   ...wrapAll(accountRoutes),
   ...wrapAll(dashboardRoutes),
   ...wrapAll(logRoutes),

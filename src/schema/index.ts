@@ -67,6 +67,10 @@ export const users = defineSchema("users", {
   // A pool named in OUTBOUND_POOLS, or "default" for the main address. Null
   // lets src/senders decide.
   send_pool: column.text().nullable(),
+  // The shared domain this account's one mailbox is on, when it signed up for
+  // a free address rather than bringing a domain. See src/mailboxes.
+  shared_domain_id: column.uuid().nullable(),
+  signup_ip: column.text().nullable(),
   created_at: now(),
   updated_at: now(),
 })
@@ -444,6 +448,9 @@ export const domains = defineSchema("domains", {
   dns_provider: column.text().nullable(),
   dns_published_at: column.timestamp().nullable(),
   dmarc_policy: column.text().default("quarantine"),
+  // Anyone may claim a mailbox here, each its own account. Set only by the
+  // instance owner or a system admin. See src/mailboxes.
+  open_signup: column.boolean().default(false),
   bytes_used: column.bigint().default(0n),
   verified_at: column.timestamp().nullable(),
   last_checked_at: column.timestamp().nullable(),

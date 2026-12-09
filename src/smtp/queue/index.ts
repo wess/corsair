@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { from } from "@wess/atlas/db/query"
-import { ownerOfDomain } from "../../addresses/index.ts"
+import { accountOf } from "../../addresses/index.ts"
 import { recordTls } from "../../authreports/outbound/index.ts"
 import { config } from "../../config/index.ts"
 import { db } from "../../db/index.ts"
@@ -8,7 +8,7 @@ import { emit } from "../../events/index.ts"
 import { deferralReason, deliveryAttempts, deliveryDeferrals } from "../../metrics/index.ts"
 import { inlineBody, releaseInline } from "../../outbound/index.ts"
 import { type Delivery, deliveries } from "../../schema/index.ts"
-import { sourcesFor } from "../../senders/index.ts"
+import { DELIVERY_ACCOUNT, sourcesFor } from "../../senders/index.ts"
 import { afterDeferred, afterDelivered, afterFailed, beforeAttempt } from "../../sending/index.ts"
 import { getRaw } from "../../storage/index.ts"
 import { headersOf, sendBounce } from "../bounce/index.ts"
@@ -76,9 +76,10 @@ const claim = async (limit: number): Promise<Delivery[]> =>
                  -- The periodic check moves those to 'held'; this keeps them
                  -- from leaving in the minutes before it does.
                  AND NOT EXISTS (
-                   SELECT 1 FROM domains d JOIN users u ON u.id = d.user_id
-                    WHERE d.id = deliveries.domain_id AND u.send_held_at IS NOT NULL
-                      AND deliveries.mail_from <> ''
+                   SELECT 1 FROM deliveries q JOIN domains d ON d.id = q.domain_id
+                     JOIN users u ON u.id = ${DELIVERY_ACCOUNT}
+                    WHERE q.id = deliveries.id AND u.send_held_at IS NOT NULL
+                      AND q.mail_from <> ''
                  )
                ORDER BY run_at
                LIMIT $2
@@ -99,9 +100,7 @@ export const drain = async (limit = config.worker.concurrency): Promise<DrainRes
   // Which address each row leaves from. A failure here sends from the main
   // address rather than holding the batch: the pool is about reputation, and a
   // delivery is worth more than where it came from.
-  const sources = await sourcesFor(
-    rows.map((r) => r.domain_id).filter((id): id is string => Boolean(id)),
-  ).catch(logged(new Map<string, OutboundSource>()))
+  const sources = await sourcesFor(rows).catch(logged(new Map<string, OutboundSource>()))
   const outcomes = await Promise.allSettled(
     rows.map(async (row) => {
       // A canceled or suppressed API send is settled without an attempt. It is
@@ -158,7 +157,7 @@ export const drain = async (limit = config.worker.concurrency): Promise<DrainRes
         mailFrom: row.mail_from,
         rcptTo: row.rcpt_to,
         raw,
-        source: row.domain_id ? sources.get(row.domain_id) : undefined,
+        source: sources.get(row.id),
       })
       // A relay's TLS is between us and the relay, which is not what a
       // recipient domain's TLS report is about.
@@ -269,10 +268,11 @@ export const drain = async (limit = config.worker.concurrency): Promise<DrainRes
 }
 
 /**
- * Emits a delivery-state event for the account that owns the sending domain.
+ * Emits a delivery-state event for the account that sent it: the mailbox's own
+ * account on a shared domain, the domain's owner otherwise.
  *
  * Resolved per event rather than carried on the row: a delivery may outlive the
- * address it was sent from, and the owner is the thing the hook belongs to.
+ * address it was sent from, and then the domain's owner is who is told.
  */
 const notify = async (
   row: Delivery,
@@ -280,7 +280,14 @@ const notify = async (
   data: Record<string, unknown>,
 ): Promise<void> => {
   if (!row.domain_id) return
-  const owner = await ownerOfDomain(row.domain_id).catch(() => null)
+  const domainId = row.domain_id
+  const owner = await db()
+    .one<{ user_id: string | null }>({
+      text: "SELECT user_id FROM addresses WHERE id = $1",
+      values: [row.address_id],
+    })
+    .then((address) => accountOf(address, domainId))
+    .catch(() => null)
   if (!owner) return
   await emit({
     userId: owner,

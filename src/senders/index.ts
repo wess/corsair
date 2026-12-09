@@ -158,6 +158,16 @@ export const rampLimit = (
 
 // ------------------------------------------------------------------ stats --
 
+/**
+ * The account a delivery row (`q`, joined to its domain `d`) belongs to: the
+ * sending mailbox's own account when it has one, the domain's owner otherwise.
+ * They differ only for a mailbox claimed on a shared domain, and there the
+ * mailbox's holder is who sent it. Charging the domain's owner would put every
+ * free mailbox's bounces on the instance owner, who is exempt from holds.
+ */
+export const DELIVERY_ACCOUNT =
+  "coalesce((SELECT sa.user_id FROM addresses sa WHERE sa.id = q.address_id), d.user_id)"
+
 type StatsRow = {
   user_id: string
   sent: string
@@ -176,17 +186,17 @@ export const senderStats = async (
   since: Date,
   userId?: string,
 ): Promise<Map<string, SenderStats>> => {
-  const scope = userId ? "AND d.user_id = $2" : ""
+  const scope = userId ? `AND ${DELIVERY_ACCOUNT} = $2` : ""
   const values: unknown[] = userId ? [since, userId] : [since]
 
   const counts = await db().all<StatsRow>({
-    text: `SELECT d.user_id,
+    text: `SELECT ${DELIVERY_ACCOUNT} AS user_id,
                   count(*) FILTER (WHERE q.status = 'sent')::text AS sent,
                   count(*) FILTER (WHERE q.status = 'failed')::text AS failed,
                   count(*) FILTER (WHERE q.status = 'deferred')::text AS deferred
              FROM deliveries q JOIN domains d ON d.id = q.domain_id
             WHERE q.updated_at >= $1 AND q.mail_from <> '' ${scope}
-            GROUP BY d.user_id`,
+            GROUP BY 1`,
     values,
   })
 
@@ -213,7 +223,7 @@ export const senderStats = async (
     last_code: number | null
     last_error: string | null
   }>({
-    text: `SELECT d.user_id, q.last_code, left(q.last_error, 500) AS last_error
+    text: `SELECT ${DELIVERY_ACCOUNT} AS user_id, q.last_code, left(q.last_error, 500) AS last_error
              FROM deliveries q JOIN domains d ON d.id = q.domain_id
             WHERE q.updated_at >= $1 AND q.mail_from <> '' AND q.status = 'failed' ${scope}
             LIMIT 50000`,
@@ -314,7 +324,7 @@ export const parkQueued = async (userId: string): Promise<number> => {
   const rows = await db().all<{ id: string }>({
     text: `UPDATE deliveries q SET status = 'held', updated_at = now()
              FROM domains d
-            WHERE d.id = q.domain_id AND d.user_id = $1
+            WHERE d.id = q.domain_id AND ${DELIVERY_ACCOUNT} = $1
               AND q.status IN ('queued', 'deferred') AND q.mail_from <> ''
         RETURNING q.id`,
     values: [userId],
@@ -334,7 +344,7 @@ export const release = async (userId: string): Promise<{ released: boolean; requ
   const rows = await db().all<{ id: string }>({
     text: `UPDATE deliveries q SET status = 'queued', run_at = now(), updated_at = now()
              FROM domains d
-            WHERE d.id = q.domain_id AND d.user_id = $1 AND q.status = 'held'
+            WHERE d.id = q.domain_id AND ${DELIVERY_ACCOUNT} = $1 AND q.status = 'held'
         RETURNING q.id`,
     values: [userId],
   })
@@ -353,7 +363,7 @@ export const purgeHeld = async (userId: string): Promise<Delivery[]> =>
                                    last_error = 'Discarded by the server operator while sending was paused.',
                                    updated_at = now()
              FROM domains d
-            WHERE d.id = q.domain_id AND d.user_id = $1 AND q.status = 'held'
+            WHERE d.id = q.domain_id AND ${DELIVERY_ACCOUNT} = $1 AND q.status = 'held'
         RETURNING q.*`,
     values: [userId],
   })
@@ -508,13 +518,12 @@ export const applyFeedback = async (
 ): Promise<{ applied: boolean; detail: string }> => {
   if (!authenticated) return { applied: false, detail: "Unauthenticated feedback report; ignored." }
   const report = parseReport(raw)
-  if (report?.kind !== "arf")
-    return { applied: false, detail: "Not a feedback report; ignored." }
+  if (report?.kind !== "arf") return { applied: false, detail: "Not a feedback report; ignored." }
   if (!report.originalMessageId)
     return { applied: false, detail: "Feedback report names no message." }
 
   const sent = await db().all<{ user_id: string; domain_id: string; rcpt_to: string }>({
-    text: `SELECT d.user_id, q.domain_id, q.rcpt_to
+    text: `SELECT ${DELIVERY_ACCOUNT} AS user_id, q.domain_id, q.rcpt_to
              FROM deliveries q JOIN domains d ON d.id = q.domain_id
             WHERE q.message_id IN ($1, '<' || $1 || '>') AND q.mail_from <> ''`,
     values: [bareMessageId(report.originalMessageId)],
@@ -631,17 +640,22 @@ const WEEK_MS = 7 * 86_400_000
 
 /**
  * The pool an account's mail leaves from: the operator's choice when made,
- * otherwise the isolation pool for an account with no track record yet, or
- * one released from a hold this week. Null is the main address.
+ * otherwise the isolation pool for an account with no track record yet, one
+ * released from a hold this week, or a mailbox on a shared domain, which is
+ * the free tier and stays there for good. Null is the main address.
  */
 export const poolNameFor = (
-  user: Pick<User, "send_pool" | "created_at" | "is_owner" | "is_admin" | "send_released_at">,
+  user: Pick<
+    User,
+    "send_pool" | "created_at" | "is_owner" | "is_admin" | "send_released_at" | "shared_domain_id"
+  >,
   now = new Date(),
 ): string | null => {
   const known = configuredPools()
   if (user.send_pool) return known.has(user.send_pool) ? user.send_pool : null
   const isolate = config.senders.isolatePool.toLowerCase()
   if (!isolate || !known.has(isolate)) return null
+  if (user.shared_domain_id) return isolate
   if (rampLimit(user, now) !== null) return isolate
   if (user.send_released_at && now.getTime() - user.send_released_at.getTime() < WEEK_MS)
     return isolate
@@ -649,21 +663,27 @@ export const poolNameFor = (
 }
 
 /**
- * The source for each domain's owner, looked up once per batch. Rows with no
- * domain are this server's own notices and DSNs, and go from the main address.
+ * The source for each delivery, by row id, decided by the account that sent
+ * it and looked up once per batch. Rows with no domain are this server's own
+ * notices and DSNs, and go from the main address.
  */
-export const sourcesFor = async (domainIds: string[]): Promise<Map<string, OutboundSource>> => {
+export const sourcesFor = async (
+  rows: Pick<Delivery, "id" | "domain_id">[],
+): Promise<Map<string, OutboundSource>> => {
   const out = new Map<string, OutboundSource>()
-  if (!configuredPools().size || !domainIds.length) return out
-  const rows = await db().all<User & { domain_id: string }>({
-    text: `SELECT u.*, d.id AS domain_id FROM domains d JOIN users u ON u.id = d.user_id
-            WHERE d.id IN (SELECT jsonb_array_elements_text($1::jsonb)::uuid)`,
-    values: [[...new Set(domainIds)]],
+  const ids = rows.filter((r) => r.domain_id).map((r) => r.id)
+  if (!configuredPools().size || !ids.length) return out
+  const accounts = await db().all<User & { delivery_id: string }>({
+    text: `SELECT u.*, q.id AS delivery_id
+             FROM deliveries q JOIN domains d ON d.id = q.domain_id
+             JOIN users u ON u.id = ${DELIVERY_ACCOUNT}
+            WHERE q.id IN (SELECT jsonb_array_elements_text($1::jsonb)::uuid)`,
+    values: [ids],
   })
-  for (const row of rows) {
+  for (const row of accounts) {
     const name = poolNameFor(row)
     const source = name ? configuredPools().get(name) : undefined
-    if (source) out.set(row.domain_id, source)
+    if (source) out.set(row.delivery_id, source)
   }
   return out
 }
