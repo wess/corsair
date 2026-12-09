@@ -554,3 +554,18 @@ export const ownerOfDomain = async (domainId: string): Promise<string | null> =>
   )
   return row?.user_id ?? null
 }
+
+/**
+ * The account a mailbox's mail is charged to: storage, daily limits, sending
+ * holds, the mail log and webhooks.
+ *
+ * The mailbox's own account when it has one, the domain's owner otherwise. On a
+ * domain the account owns these are the same account, so this differs from
+ * `ownerOfDomain` only for a mailbox claimed on a shared domain (see
+ * src/mailboxes), whose holder is a different account from the domain's owner
+ * and must not spend the owner's quota or hide behind the owner's exemptions.
+ */
+export const accountOf = async (
+  address: Pick<Address, "user_id"> | null | undefined,
+  domainId: string,
+): Promise<string | null> => address?.user_id ?? ownerOfDomain(domainId)

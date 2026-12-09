@@ -1,9 +1,9 @@
 import { reverse as reverseDns } from "node:dns/promises"
 import { from } from "@wess/atlas/db/query"
 import {
+  accountOf,
   folderBySpecialUse,
   inboxOf,
-  ownerOfDomain,
   type Route,
   resolveRecipient,
 } from "../../addresses/index.ts"
@@ -137,7 +137,7 @@ export const validateRecipient = async (
   }
 
   if (route.kind === "mailbox") {
-    const userId = await ownerOfDomain(route.domain.id)
+    const userId = await accountOf(route.address, route.domain.id)
     if (userId) {
       const limit = await withinDailyLimit(userId, "inbound", route.address.daily_in_limit)
       if (!limit.ok) {
@@ -427,7 +427,7 @@ const deliverToMailbox = async (
   results: AuthResults,
   verdict: SpamVerdict,
 ): Promise<DeliveryOutcome> => {
-  const userId = await ownerOfDomain(route.domain.id)
+  const userId = await accountOf(route.address, route.domain.id)
   const stamped = `${receivedHeader(ctx, `${route.address.local_part}@${route.domain.name}`)}\r\n${authenticationResults(results, envelope)}\r\n${spamHeaders(verdict)}\r\n${raw}`
 
   if (userId) {
@@ -764,7 +764,9 @@ export const handleMessage = async (
     }
 
     const loggedDomain = route.kind === "unknown" ? (reportDomain ?? null) : route.domain
-    const userId = loggedDomain ? await ownerOfDomain(loggedDomain.id) : null
+    const userId = loggedDomain
+      ? await accountOf(route.kind === "unknown" ? null : route.address, loggedDomain.id)
+      : null
     await db()
       .execute(
         from(mailLog).insert({

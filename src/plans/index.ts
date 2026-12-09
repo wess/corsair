@@ -1,4 +1,5 @@
 import { from } from "@wess/atlas/db/query"
+import { config } from "../config/index.ts"
 import { db, num } from "../db/index.ts"
 import { planRequired, quotaExceeded } from "../errors/index.ts"
 import {
@@ -81,9 +82,9 @@ const ownerEntitlement = async (): Promise<Entitlement | null> => {
 }
 
 export const entitlementOf = async (userId: string): Promise<Entitlement> => {
-  const user = await db().one<{ is_owner: boolean }>(
+  const user = await db().one<{ is_owner: boolean; shared_domain_id: string | null }>(
     from(users)
-      .select("is_owner")
+      .select("is_owner", "shared_domain_id")
       .where((q) => q("id").equals(userId)),
   )
   if (user?.is_owner) {
@@ -95,13 +96,22 @@ export const entitlementOf = async (userId: string): Promise<Entitlement> => {
     from(subscriptions).where((q) => [q("user_id").equals(userId), q("status").inList(LIVE)]),
   )
 
+  // A free mailbox on a shared domain is on the free plan until it pays, not
+  // on a trial that would end. The trial is the fallback when no plan carries
+  // that key, so an operator who never made one still gets limits.
+  const free =
+    !subscription && user?.shared_domain_id
+      ? await db().one<Plan>(from(plans).where((q) => q("key").equals(config.mailboxes.freePlan)))
+      : null
+
   const plan = subscription
     ? await db().one<Plan>(from(plans).where((q) => q("id").equals(subscription.plan_id)))
-    : await db().one<Plan>(
+    : (free ??
+      (await db().one<Plan>(
         from(plans)
           .where((q) => q("is_trial").equals(true))
           .orderBy("position", "ASC"),
-      )
+      )))
 
   if (!plan) {
     // No plans configured at all — an unmetered instance. Everything on, no
@@ -161,6 +171,13 @@ export const requireFeature = (
 
 // usage
 
+/**
+ * The account an address row (`a`, joined to its domain `d`) is charged to:
+ * its own account when it has one, the domain's owner otherwise. The SQL twin
+ * of `accountOf` in src/addresses.
+ */
+const ACCOUNT = "coalesce(a.user_id, d.user_id)"
+
 export type Usage = {
   bytesUsed: number
   storageBytes: number
@@ -188,11 +205,11 @@ export const usageOf = async (userId: string): Promise<Usage> => {
       SELECT
         coalesce((SELECT sum(a.bytes_used) FROM addresses a
                   JOIN domains d ON d.id = a.domain_id
-                  WHERE d.user_id = $1), 0)::text AS bytes_used,
+                  WHERE ${ACCOUNT} = $1), 0)::text AS bytes_used,
         (SELECT count(*) FROM domains WHERE user_id = $1)::text AS domain_count,
         coalesce((SELECT count(*) FROM addresses a
                   JOIN domains d ON d.id = a.domain_id
-                  WHERE d.user_id = $1), 0)::text AS address_count,
+                  WHERE ${ACCOUNT} = $1), 0)::text AS address_count,
         (SELECT count(*) FROM mail_log
           WHERE user_id = $1 AND direction = 'outbound'
             AND created_at > now() - interval '1 day')::text AS sent_today,
@@ -218,7 +235,7 @@ export const assertStorageAvailable = async (userId: string, incoming: number): 
   const row = await db().one<{ bytes_used: string }>({
     text: `SELECT coalesce(sum(a.bytes_used), 0)::text AS bytes_used
              FROM addresses a JOIN domains d ON d.id = a.domain_id
-            WHERE d.user_id = $1`,
+            WHERE ${ACCOUNT} = $1`,
     values: [userId],
   })
   const bytesUsed = Number(row?.bytes_used ?? 0)

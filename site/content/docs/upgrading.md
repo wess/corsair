@@ -70,6 +70,21 @@ sudo ss -lntp | grep bun            # every listener came back
 curl -sf localhost:3000/api/plans   # the API answers
 ```
 
+## Upgrading to 0.7
+
+Free addresses. Run the migration before restarting. Nothing changes until you
+open a domain.
+
+- **One migration**, `20261209000029_openmailboxes`. Additive, with a
+  `down.sql`. It adds `domains.open_signup` and two columns on `users`.
+- **A mailbox's account now pays for it.** Storage, daily limits, sending holds,
+  delivery figures, the mail log and webhooks follow a mailbox's own account
+  where it has one, and the domain's owner otherwise. Before this release a
+  linked mailbox's account was always the domain's owner, so nothing existing
+  moves.
+- **Create a `free` plan** before opening a domain. See
+  [Free addresses](freeaddresses.html#the-free-plan).
+
 ## Upgrading to 0.6
 
 Bad senders. Run the migration before restarting. Nothing needs configuring, but

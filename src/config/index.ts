@@ -234,6 +234,16 @@ export const config = defineConfig({
     isolatePool: env("SENDER_ISOLATE_POOL", { default: "" }),
   },
 
+  // Free mailboxes on a shared domain (domains.open_signup). See src/mailboxes.
+  mailboxes: {
+    // The plan an account on a shared domain has until it subscribes to one.
+    // Falls back to the trial plan when no plan has this key.
+    freePlan: env("FREE_PLAN", { default: "free" }),
+    // Signups from one client address in a day, and from everyone.
+    perIpDaily: env("MAILBOX_SIGNUPS_PER_IP", { parse: Number, default: "3" }),
+    daily: env("MAILBOX_SIGNUPS_DAILY", { parse: Number, default: "200" }),
+  },
+
   worker: {
     concurrency: env("WORKER_CONCURRENCY", { parse: Number, default: "8" }),
     pollMs: env("WORKER_POLL_MS", { parse: Number, default: "1000" }),

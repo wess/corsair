@@ -10,7 +10,9 @@ import { BillingPage, PlansPage } from "./pages/billing.tsx"
 import { AddressDetailPage, DomainDetailPage, DomainsPage } from "./pages/domains.tsx"
 import { FilterEditPage, FiltersPage } from "./pages/filters.tsx"
 import { HookDetailPage, HooksPage } from "./pages/hooks.tsx"
+import { JoinPage } from "./pages/join.tsx"
 import { LogsPage } from "./pages/logs.tsx"
+import { MailboxHome } from "./pages/mailbox.tsx"
 import { OverviewPage } from "./pages/overview.tsx"
 import {
   AddressRecoveryPage,
@@ -39,6 +41,7 @@ export type Me = {
   referral_code: string
   notification_prefs: Record<string, boolean>
   sending_hold: { reason: string; detail: string | null; held_at: string } | null
+  shared_mailbox: boolean
 }
 
 type Notice = {
@@ -103,6 +106,17 @@ const OWNER_NAV = [
  * For the owner and system administrators: the API lets both act on senders,
  * since pausing a spamming account should not wait for one person.
  */
+/**
+ * An account holding one free address on a shared domain has no domains, keys
+ * or hooks to manage: its mailbox, its account, and the way to more room.
+ */
+const MAILBOX_NAV = [
+  { label: "Mailbox", path: "/", icon: icons.mail },
+  { label: "Account", path: "/account", icon: icons.account },
+  { label: "Plans", path: "/plans", icon: icons.plans },
+  { label: "Billing", path: "/billing", icon: icons.billing },
+] as const
+
 const ADMIN_NAV = [{ label: "Senders", path: "/senders", icon: icons.send }] as const
 
 const titleFor = (route: string): string => {
@@ -136,13 +150,22 @@ const Shell = ({
   const route = useRoute()
 
   const system = me.is_owner || me.is_admin
-  const items = [...NAV, ...(system ? ADMIN_NAV : []), ...(me.is_owner ? OWNER_NAV : [])]
+  const items = me.shared_mailbox
+    ? [...MAILBOX_NAV]
+    : [...NAV, ...(system ? ADMIN_NAV : []), ...(me.is_owner ? OWNER_NAV : [])]
 
   const active = [...items]
     .sort((a, b) => b.path.length - a.path.length)
     .find((item) => (item.path === "/" ? route === "/" : route.startsWith(item.path)))
 
   const render = () => {
+    if (me.shared_mailbox) {
+      if (route.startsWith("/account"))
+        return <AccountPage me={me} onUpdated={onUpdated} onSignOut={onSignOut} />
+      if (route.startsWith("/plans")) return <PlansPage />
+      if (route.startsWith("/billing")) return <BillingPage />
+      return <MailboxHome />
+    }
     if (route === "/" || route === "") return <OverviewPage name={me.name} />
 
     const domainDetail = route.match(/^\/domains\/([0-9a-f-]{36})/)
@@ -227,7 +250,9 @@ const Shell = ({
 
       <main className="main">
         <header className="topbar">
-          <h1>{titleFor(route)}</h1>
+          <h1>
+            {me.shared_mailbox && titleFor(route) === "Overview" ? "Mailbox" : titleFor(route)}
+          </h1>
           <div className="row">
             <a className="btn btn-sm" href="/docs">
               Docs
@@ -326,6 +351,16 @@ const App = () => {
     )
   }
   if (route.startsWith("/recover")) return <AddressRecoveryPage />
+  if (!me && route.startsWith("/join")) {
+    return (
+      <JoinPage
+        onAuthenticated={(created) => {
+          setMe(created)
+          navigate("/")
+        }}
+      />
+    )
+  }
   if (!me && forgot) return <ForgotPasswordPage onBack={() => setForgot(false)} />
 
   if (!me) return <AuthPage onAuthenticated={setMe} onForgot={() => setForgot(true)} />
