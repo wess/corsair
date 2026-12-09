@@ -240,6 +240,31 @@ codes — an NXDOMAIN-rewriting resolver answers with a public address. Treating
 IP is checked, never `Received:` hops, which is what keeps PBL off mail relayed
 from a home connection; behind the terminator that IP is the XCLIENT one.
 
+**A sending hold pauses an account's outbound mail and nothing else.**
+`src/senders` owns it. Every send path calls `sendRefusal` (submission,
+`sendFromMailbox`, JMAP `EmailSubmission`, the sending API). It folds in the
+daily cap and the new-account ramp, so a new path that calls
+`withinDailyLimit` directly skips both the hold and the ramp. Held rows move to
+`deliveries.status = 'held'`, outside the claim's partial index. The claim
+also refuses rows from a held account's domains, which covers forwards and
+Sieve redirects queued after the hold. `releaseInline` counts `held` as live:
+drop that, and purging one recipient deletes the body its held siblings still
+need. The automatic check reads only activity after `send_released_at`, or a
+release is undone five minutes later. The owner and system admins are exempt
+from both auto-holds and the ramp, because nobody else could release them.
+Complaints are counted from `complaints`, written both by the sending API's
+reports and by feedback-loop reports at `FBL_ADDRESS` (`applyFeedback`). Do not
+count `suppressions`: it keeps one row per address forever. A feedback report is
+applied only if it is authenticated and names a Message-ID this server queued,
+which is why `enqueue` records the Message-ID from the headers when the caller
+gives none. Refusals that name the IP (blocklists, Microsoft's IP bans) are
+excluded from an account's refusal rate, or the busiest account gets paused
+for a listing it did not cause. `OUTBOUND_POOLS` binds the source address per
+row, with `sourcesFor` choosing it in the queue. Delivery stays in this process
+on purpose: a relay would answer 250 and keep the bounces out of the stats. A
+pool address that is not on the host is dropped at startup, not used.
+`tests/senders.test.ts` pins each of these.
+
 **A trusted correspondent needs authentication, not just an address.**
 `authenticatedFrom` in `src/smtp/inbound` returns the From address only when SPF
 or DKIM passes aligned with its domain, and the −5 and the greylist skip key on

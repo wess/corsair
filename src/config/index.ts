@@ -205,6 +205,35 @@ export const config = defineConfig({
     prefix: env("STORAGE_PREFIX", { default: "corsair" }),
   },
 
+  // Outbound abuse controls; see `src/senders`. `SENDER_HOLD=off` stops the
+  // automatic holds and keeps the manual ones. The rates are fractions of the
+  // account's finished deliveries in the window, and are not read below
+  // `SENDER_MIN_VOLUME` of them, where one bad address is a large share.
+  senders: {
+    hold: env("SENDER_HOLD", { default: "auto" }),
+    minVolume: env("SENDER_MIN_VOLUME", { parse: Number, default: "25" }),
+    bounceRate: env("SENDER_BOUNCE_RATE", { parse: Number, default: "0.1" }),
+    refusalRate: env("SENDER_REFUSAL_RATE", { parse: Number, default: "0.05" }),
+    complaints: env("SENDER_COMPLAINTS", { parse: Number, default: "3" }),
+    complaintRate: env("SENDER_COMPLAINT_RATE", { parse: Number, default: "0.003" }),
+    // A new account sends at most this many a day until it is this many days
+    // old. 0 days turns the ramp off.
+    rampDays: env("SENDER_RAMP_DAYS", { parse: Number, default: "7" }),
+    rampDaily: env("SENDER_RAMP_DAILY", { parse: Number, default: "100" }),
+    // Where providers' feedback loops send complaints. Empty means
+    // `fbl@<CORSAIR_HOSTNAME>`; it is accepted whether or not that domain is
+    // hosted here.
+    fblAddress: env("FBL_ADDRESS", { default: "" }),
+    // Extra sending addresses, as `name=address@ehlo-name`, comma-separated:
+    // `isolated=10.99.0.2@out2.example.com`. The address must be bound on this
+    // host and its public IP must have the EHLO name as PTR and be in the SPF
+    // record at MAIL_SPF_HOST. Direct delivery only; a relay ignores it.
+    pools: env("OUTBOUND_POOLS", { default: "" }),
+    // The pool new accounts, and accounts released in the last week, send
+    // from, so their reputation is not the main IP's. Empty keeps them on it.
+    isolatePool: env("SENDER_ISOLATE_POOL", { default: "" }),
+  },
+
   worker: {
     concurrency: env("WORKER_CONCURRENCY", { parse: Number, default: "8" }),
     pollMs: env("WORKER_POLL_MS", { parse: Number, default: "1000" }),

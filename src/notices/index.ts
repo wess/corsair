@@ -80,6 +80,15 @@ export const accountNotices = async (userId: string): Promise<Notice[]> => {
   const user = await db().one<User>(from(users).where((q) => q("id").equals(userId)))
   if (!user) return notices
 
+  if (user.send_held_at) {
+    notices.push({
+      id: "sending_held",
+      level: "warn",
+      title: "Sending is paused on this account",
+      body: `${user.send_hold_detail ?? "The server operator paused it."} Incoming mail still arrives, and what you sent is kept rather than discarded.`,
+    })
+  }
+
   if (!user.email_verified_at) {
     notices.push({
       id: "email_unverified",

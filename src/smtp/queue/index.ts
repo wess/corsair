@@ -8,10 +8,11 @@ import { emit } from "../../events/index.ts"
 import { deferralReason, deliveryAttempts, deliveryDeferrals } from "../../metrics/index.ts"
 import { inlineBody, releaseInline } from "../../outbound/index.ts"
 import { type Delivery, deliveries } from "../../schema/index.ts"
+import { sourcesFor } from "../../senders/index.ts"
 import { afterDeferred, afterDelivered, afterFailed, beforeAttempt } from "../../sending/index.ts"
 import { getRaw } from "../../storage/index.ts"
 import { headersOf, sendBounce } from "../bounce/index.ts"
-import { deliverToDomain } from "../client/index.ts"
+import { deliverToDomain, type OutboundSource } from "../client/index.ts"
 
 const WORKER_ID = `${process.pid}-${randomUUID().slice(0, 8)}`
 
@@ -70,6 +71,15 @@ const claim = async (limit: number): Promise<Delivery[]> =>
             WHERE id IN (
               SELECT id FROM deliveries
                WHERE status IN ('queued', 'deferred') AND run_at <= now()
+                 -- A paused account's mail waits, including rows that reached
+                 -- the queue after the hold by a path with no gate of its own.
+                 -- The periodic check moves those to 'held'; this keeps them
+                 -- from leaving in the minutes before it does.
+                 AND NOT EXISTS (
+                   SELECT 1 FROM domains d JOIN users u ON u.id = d.user_id
+                    WHERE d.id = deliveries.domain_id AND u.send_held_at IS NOT NULL
+                      AND deliveries.mail_from <> ''
+                 )
                ORDER BY run_at
                LIMIT $2
                FOR UPDATE SKIP LOCKED
@@ -86,6 +96,12 @@ export const drain = async (limit = config.worker.concurrency): Promise<DrainRes
   if (!rows.length) return result
 
   const loaded = new Map<string, Promise<string | null>>()
+  // Which address each row leaves from. A failure here sends from the main
+  // address rather than holding the batch: the pool is about reputation, and a
+  // delivery is worth more than where it came from.
+  const sources = await sourcesFor(
+    rows.map((r) => r.domain_id).filter((id): id is string => Boolean(id)),
+  ).catch(logged(new Map<string, OutboundSource>()))
   const outcomes = await Promise.allSettled(
     rows.map(async (row) => {
       // A canceled or suppressed API send is settled without an attempt. It is
@@ -142,6 +158,7 @@ export const drain = async (limit = config.worker.concurrency): Promise<DrainRes
         mailFrom: row.mail_from,
         rcptTo: row.rcpt_to,
         raw,
+        source: row.domain_id ? sources.get(row.domain_id) : undefined,
       })
       // A relay's TLS is between us and the relay, which is not what a
       // recipient domain's TLS report is about.

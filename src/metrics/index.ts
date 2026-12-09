@@ -434,7 +434,7 @@ registry.collect(async () => {
                         extract(epoch FROM now() - min(created_at))::text AS oldest,
                         extract(epoch FROM now() - min(run_at) FILTER (WHERE run_at <= now()))::text AS overdue
                    FROM deliveries
-                  WHERE status IN ('queued', 'deferred', 'sending')
+                  WHERE status IN ('queued', 'deferred', 'sending', 'held')
                   GROUP BY status`,
           values: [],
         }),
@@ -446,12 +446,14 @@ registry.collect(async () => {
       deadline,
     ])
     queueDepth.reset()
-    for (const status of ["queued", "deferred", "sending"]) queueDepth.set({ status }, 0)
+    for (const status of ["queued", "deferred", "sending", "held"]) queueDepth.set({ status }, 0)
     let oldest = 0
     let overdue = 0
     for (const r of rows) {
       queueDepth.set({ status: r.status }, Number(r.count))
-      if (r.status !== "sending") {
+      // Held mail is waiting on a person, not on the worker, so it would make
+      // the age alarms fire for as long as an account stays paused.
+      if (r.status !== "sending" && r.status !== "held") {
         oldest = Math.max(oldest, Number(r.oldest ?? 0))
         overdue = Math.max(overdue, Number(r.overdue ?? 0))
       }

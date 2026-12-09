@@ -19,6 +19,7 @@ import {
   VerifyEmailPage,
 } from "./pages/recover.tsx"
 import { ReportsPage } from "./pages/reports.tsx"
+import { SendersPage } from "./pages/senders.tsx"
 import { SendingPage } from "./pages/sending.tsx"
 import { TransfersPage } from "./pages/transfers.tsx"
 
@@ -34,8 +35,10 @@ export type Me = {
   theme: "light" | "dark" | "lights_out"
   totp_enabled: boolean
   is_owner: boolean
+  is_admin: boolean
   referral_code: string
   notification_prefs: Record<string, boolean>
+  sending_hold: { reason: string; detail: string | null; held_at: string } | null
 }
 
 type Notice = {
@@ -96,9 +99,16 @@ const OWNER_NAV = [
   { label: "Logs", path: "/logs", icon: icons.docs },
 ] as const
 
+/**
+ * For the owner and system administrators: the API lets both act on senders,
+ * since pausing a spamming account should not wait for one person.
+ */
+const ADMIN_NAV = [{ label: "Senders", path: "/senders", icon: icons.send }] as const
+
 const titleFor = (route: string): string => {
   if (route.startsWith("/logs")) return "Server logs"
   if (route.startsWith("/admins")) return "Administrators"
+  if (route.startsWith("/senders")) return "Senders"
 
   if (route.startsWith("/domains")) return "Domains"
   if (route.startsWith("/reports")) return "DMARC & TLS reports"
@@ -125,7 +135,8 @@ const Shell = ({
 }) => {
   const route = useRoute()
 
-  const items = me.is_owner ? [...NAV, ...OWNER_NAV] : [...NAV]
+  const system = me.is_owner || me.is_admin
+  const items = [...NAV, ...(system ? ADMIN_NAV : []), ...(me.is_owner ? OWNER_NAV : [])]
 
   const active = [...items]
     .sort((a, b) => b.path.length - a.path.length)
@@ -159,6 +170,9 @@ const Shell = ({
     if (route.startsWith("/billing")) return <BillingPage />
     if (route.startsWith("/admins") && me.is_owner) return <AdminsPage />
     if (route.startsWith("/logs") && me.is_owner) return <LogsPage />
+    const senderDetail = route.match(/^\/senders\/([0-9a-f-]{36})/)
+    if (senderDetail && system) return <SendersPage id={senderDetail[1]!} />
+    if (route.startsWith("/senders") && system) return <SendersPage />
 
     return <OverviewPage name={me.name} />
   }

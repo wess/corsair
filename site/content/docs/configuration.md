@@ -326,6 +326,28 @@ A 429 carries `retry-after`, `ratelimit-limit`, `ratelimit-remaining`, and
 `MAX_MESSAGE_BYTES` is the wire size after encoding. Base64 costs about a third,
 so 25 MB on the wire is roughly an 18 MB attachment.
 
+## Outbound abuse
+
+Every account sends from the same IP, so these protect each customer from the
+others. See [Bad senders](deliverability.html#bad-senders).
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `SENDER_HOLD` | `auto` | `off` stops automatic holds. Manual holds still work |
+| `SENDER_MIN_VOLUME` | `25` | Finished deliveries in the last day before the bounce and refusal rates are read |
+| `SENDER_BOUNCE_RATE` | `0.1` | Share of deliveries to addresses that do not exist that pauses an account |
+| `SENDER_REFUSAL_RATE` | `0.05` | Share refused as spam or by policy that pauses an account |
+| `SENDER_COMPLAINTS` | `3` | Spam complaints in a day, together with the rate below, that pause an account |
+| `SENDER_COMPLAINT_RATE` | `0.003` | Complaints as a share of deliveries |
+| `SENDER_RAMP_DAYS` | `7` | How long a new account is held to the ramp. `0` turns the ramp off |
+| `SENDER_RAMP_DAILY` | `100` | Daily sending cap during the ramp, whatever the plan allows |
+| `FBL_ADDRESS` | `fbl@<CORSAIR_HOSTNAME>` | Where providers' feedback loops send spam complaints. Accepted whether or not its domain is hosted here |
+| `OUTBOUND_POOLS` | — | Extra sending addresses, `name=address@ehlo-name`, comma-separated |
+| `SENDER_ISOLATE_POOL` | — | The pool new accounts, and accounts released from a hold this week, send from |
+
+The instance owner and system administrators are exempt from the ramp and from
+automatic holds.
+
 ## Authentication reports
 
 | Variable | Default | What it does |

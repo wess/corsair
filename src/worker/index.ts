@@ -9,6 +9,7 @@ import { advance } from "../dkimrotate/index.ts"
 import { checkDomain } from "../domains/index.ts"
 import { emit } from "../events/index.ts"
 import { type Domain, domains, type Job, jobs, type Transfer, transfers } from "../schema/index.ts"
+import { checkPools, checkSenders } from "../senders/index.ts"
 import { drain, releaseStale } from "../smtp/index.ts"
 import { updateStorageState } from "../storagestate/index.ts"
 import { recomputeUsage } from "../store/index.ts"
@@ -29,6 +30,7 @@ export type JobKind =
   | "dkim.rotate"
   | "reports.send"
   | "calendar.feeds"
+  | "senders.check"
 
 export const enqueueJob = async (input: {
   kind: JobKind
@@ -318,6 +320,11 @@ const runJob = async (job: Job): Promise<void> => {
       return
     }
 
+    case "senders.check": {
+      for (const id of await checkSenders()) console.log(`[corsair] sending held for account ${id}`)
+      return
+    }
+
     case "dkim.rotate": {
       for (const line of await advance()) console.log(`[corsair] dkim ${line}`)
       return
@@ -411,6 +418,7 @@ export const startWorker = async (): Promise<void> => {
   running = true
 
   console.log(`[corsair] worker      ${WORKER_ID}`)
+  for (const problem of checkPools()) console.warn(`[corsair] outbound ${problem}`)
 
   timers.push(setInterval(poll("worker tick", tick), config.worker.pollMs))
 
@@ -427,6 +435,14 @@ export const startWorker = async (): Promise<void> => {
       void periodic("reports.send", 4713).catch(() => {})
       void periodic("calendar.feeds", 4714).catch(() => {})
     }, 15 * 60_000),
+  )
+
+  // Often enough that an account spamming at its daily cap is stopped within
+  // minutes of crossing a threshold, not after the whole day's allowance.
+  timers.push(
+    setInterval(() => {
+      void periodic("senders.check", 4715).catch(() => {})
+    }, 5 * 60_000),
   )
 
   // Cheap when no rotation is under way: a few reads and no DNS.

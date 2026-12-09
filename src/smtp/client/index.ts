@@ -1,4 +1,5 @@
-import { resolveMx } from "node:dns/promises"
+import { resolve4, resolveMx } from "node:dns/promises"
+import { isIP } from "node:net"
 import type { TlsSessionResult } from "../../authreports/outbound/index.ts"
 import { config } from "../../config/index.ts"
 import {
@@ -78,7 +79,15 @@ export type SendInput = {
    * has usable records, the certificate must match one. See `src/dane`.
    */
   dane?: DanePolicy
+  /**
+   * Which of this server's addresses to send from, and the name to give in
+   * EHLO, which must be that address's PTR. Unset is the system's default
+   * route and `CORSAIR_HOSTNAME`. See `OUTBOUND_POOLS`.
+   */
+  source?: OutboundSource
 }
+
+export type OutboundSource = { address: string; helo: string }
 
 type DaneVerdict = { ok: boolean; outcome: TlsResult["outcome"]; reason: string }
 
@@ -139,6 +148,7 @@ const connect = async (input: {
   timeoutMs: number
   verifyTls: boolean
   dane?: DanePolicy
+  localAddress?: string
 }): Promise<Conn> => {
   let buffer = ""
   let closed = false
@@ -206,9 +216,22 @@ const connect = async (input: {
     },
   }
 
+  // Bound to a chosen source address, the name is resolved here to IPv4: an
+  // IPv4 source cannot reach an IPv6 peer, and leaving the choice to the
+  // connect would fail whenever the MX publishes AAAA first. The TLS name is
+  // still `input.host`, set explicitly at the upgrade.
+  let target = input.host
+  if (input.localAddress && !isIP(input.host)) {
+    const addresses = await resolve4(input.host)
+    if (!addresses.length) throw new Error(`${input.host} has no IPv4 address`)
+    target = addresses[0]!
+  }
+
   let socket = await Bun.connect({
-    hostname: input.host,
+    hostname: target,
     port: input.port,
+    // Undeclared in Bun's types and honoured: the peer sees this address.
+    ...(input.localAddress ? { localAddress: input.localAddress } : {}),
     ...(input.tls ? { tls: true } : {}),
     socket: handlers as never,
   })
@@ -422,11 +445,12 @@ export const sendMessage = async (input: SendInput): Promise<SendResult> => {
       timeoutMs,
       verifyTls: Boolean(input.auth),
       dane: input.dane,
+      localAddress: input.source?.address,
     })
 
     await conn.read(220)
 
-    conn.write(`EHLO ${config.hostname}${CRLF}`)
+    conn.write(`EHLO ${input.source?.helo ?? config.hostname}${CRLF}`)
     let greeting = await conn.read(250)
     reachedEhlo = true
 
@@ -469,7 +493,7 @@ export const sendMessage = async (input: SendInput): Promise<SendResult> => {
         throw e
       }
       session = { host: input.host, policy: "no-policy-found", result: "success", detail: "" }
-      conn.write(`EHLO ${config.hostname}${CRLF}`)
+      conn.write(`EHLO ${input.source?.helo ?? config.hostname}${CRLF}`)
       greeting = await conn.read(250)
     } else if (!input.implicitTls) {
       session = {
@@ -571,6 +595,8 @@ export const deliverToDomain = async (input: {
   mailFrom: string
   rcptTo: string
   raw: string
+  /** Ignored by the relay transport: the relay's address is what receivers see. */
+  source?: OutboundSource
 }): Promise<SendResult> => {
   if (config.delivery.transport === "console") {
     console.log(
@@ -617,6 +643,7 @@ export const deliverToMx = async (input: {
   raw: string
   port?: number
   timeoutMs?: number
+  source?: OutboundSource
 }): Promise<SendResult> => {
   const dane = daneStatus().enabled
   let hosts: string[]
@@ -670,6 +697,7 @@ export const deliverToMx = async (input: {
       rcptTo: input.rcptTo,
       raw: input.raw,
       dane: policy?.kind === "dane" ? policy.policy : undefined,
+      source: input.source,
     })
     sessions.push(...(last.sessions ?? []))
     if (last.ok || !last.retryable) break

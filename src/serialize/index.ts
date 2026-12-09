@@ -61,8 +61,10 @@ export const userObject = (
   theme: string
   totp_enabled: boolean
   is_owner: boolean
+  is_admin: boolean
   referral_code: string
   notification_prefs: Record<string, boolean>
+  sending_hold: { reason: string; detail: string | null; held_at: string } | null
   created_at: string
 } => ({
   object: "user",
@@ -74,6 +76,7 @@ export const userObject = (
   theme: user.theme,
   totp_enabled: user.totp_enabled,
   is_owner: user.is_owner,
+  is_admin: user.is_admin,
   referral_code: user.referral_code,
   notification_prefs: {
     referrals: true,
@@ -81,6 +84,14 @@ export const userObject = (
     security: true,
     ...(user.notification_prefs ?? {}),
   },
+  // The account's own hold, so the panel can say why mail is not leaving.
+  sending_hold: user.send_held_at
+    ? {
+        reason: user.send_hold_reason ?? "manual",
+        detail: user.send_hold_detail,
+        held_at: user.send_held_at.toISOString(),
+      }
+    : null,
   created_at: user.created_at.toISOString(),
 })
 

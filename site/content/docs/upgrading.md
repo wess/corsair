@@ -70,6 +70,27 @@ sudo ss -lntp | grep bun            # every listener came back
 curl -sf localhost:3000/api/plans   # the API answers
 ```
 
+## Upgrading to 0.6
+
+Bad senders. Run the migration before restarting. Nothing needs configuring, but
+two things start on the first tick of the worker.
+
+- **One migration**, `20261209000028_senders`. Additive, with a `down.sql`. It
+  adds the sending-hold columns to `users`, a `complaints` table, and an index
+  on `deliveries.message_id`.
+- **Accounts are paused automatically** when their mail bounces, is refused as
+  spam, or draws complaints past the thresholds in
+  [Outbound abuse](configuration.html#outbound-abuse). The check runs every five
+  minutes over the last day. The owner and system admins are never paused. Set
+  `SENDER_HOLD=off` to keep the manual controls and turn the automatic ones off.
+- **Accounts younger than a week may send 100 messages a day** (`SENDER_RAMP_DAYS`,
+  `SENDER_RAMP_DAILY`), below whatever their plan allows. Older accounts are
+  unaffected.
+- **`fbl@` on the server's hostname now accepts mail.** It is where feedback-loop
+  reports arrive. Register it with Microsoft JMRP and Yahoo CFL.
+- **System admins see a Senders page** in the panel, where they can pause,
+  resume, discard held mail, and pick a sending address for an account.
+
 ## Upgrading to 0.5
 
 Calendars. Run the migration before restarting; nothing else needs action, but

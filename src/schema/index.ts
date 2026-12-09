@@ -56,6 +56,17 @@ export const users = defineSchema("users", {
   // ok | warning | exceeded: what the owner was last told about storage. See
   // src/storagestate.
   storage_state: column.text().default("ok"),
+  // Outbound mail is paused while this is set. See src/senders.
+  // send_hold_reason: bounces | complaints | refusals | manual
+  send_held_at: column.timestamp().nullable(),
+  send_hold_reason: column.text().nullable(),
+  send_hold_detail: column.text().nullable(),
+  // The automatic checks only read activity after this, so a release is not
+  // undone by the same day's numbers five minutes later.
+  send_released_at: column.timestamp().nullable(),
+  // A pool named in OUTBOUND_POOLS, or "default" for the main address. Null
+  // lets src/senders decide.
+  send_pool: column.text().nullable(),
   created_at: now(),
   updated_at: now(),
 })
@@ -326,7 +337,10 @@ export type TaxId = RowOf<typeof taxIds>
  * recipients fail independently and retrying a whole message would redeliver to
  * the addresses that already accepted it.
  *
- * status: queued | sending | sent | deferred | failed
+ * status: queued | sending | sent | deferred | failed | held
+ *
+ * `held` is outside the claim's partial index on purpose: an account whose
+ * sending is paused keeps its mail, and the queue does not walk past it.
  */
 export const deliveries = defineSchema("deliveries", {
   id: id(),
@@ -1032,6 +1046,23 @@ export const emails = defineSchema("emails", {
   updated_at: now(),
 })
 
+/**
+ * A spam complaint about mail this server sent. See src/senders.
+ *
+ * source: api | fbl
+ */
+export const complaints = defineSchema("complaints", {
+  id: id(),
+  user_id: column.uuid().ref("users", "id"),
+  domain_id: column.uuid().nullable(),
+  recipient: column.text().nullable(),
+  message_id: column.text().nullable(),
+  feedback_type: column.text().default("abuse"),
+  source: column.text(),
+  reported_by: column.text().nullable(),
+  created_at: now(),
+})
+
 /** reason: bounce | complaint | manual */
 export const suppressions = defineSchema("suppressions", {
   id: id(),
@@ -1207,6 +1238,7 @@ export const allSchemas = [
   bounces,
   calendarObjects,
   calendars,
+  complaints,
   correspondents,
   contacts,
   deliveries,
