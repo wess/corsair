@@ -17,6 +17,7 @@ import { allColumns, db } from "../../../db/index.ts"
 import { conflict, invalidParameter, notFound } from "../../../errors/index.ts"
 import { emit } from "../../../events/index.ts"
 import { paginate, parsePageQuery } from "../../../pagination/index.ts"
+import { entitlementOf } from "../../../plans/index.ts"
 import {
   type Address,
   addressDestinations,
@@ -115,7 +116,13 @@ export const addressRoutes: Route[] = [
     async (c) => {
       const domain = await administeredDomain(principalOf(c).userId, c.params.domain_id)
       const grant = await grantFor(principalOf(c).userId, domain)
-      const entitlement = entitlementFrom(c)
+      /**
+       * The domain owner's plan, not the caller's. A delegate has no plan of
+       * their own worth reading: checked against theirs, the count below was of
+       * domains *they* own — none — so a delegate could add mailboxes past the
+       * cap the owner is paying for. The webmail's admin route does the same.
+       */
+      const entitlement = grant.owns ? entitlementFrom(c) : await entitlementOf(domain.user_id)
 
       /**
        * Only an owner may hand a mailbox their own account password.
@@ -139,11 +146,13 @@ export const addressRoutes: Route[] = [
         const row = await db().one<{ count: string }>({
           text: `SELECT count(*)::text AS count FROM addresses a
                    JOIN domains d ON d.id = a.domain_id WHERE d.user_id = $1`,
-          values: [principalOf(c).userId],
+          values: [domain.user_id],
         })
         if (Number(row?.count ?? 0) >= entitlement.plan.max_addresses) {
           throw conflict(
-            `The ${entitlement.plan.name} plan allows ${entitlement.plan.max_addresses} address(es).`,
+            grant.owns
+              ? `The ${entitlement.plan.name} plan allows ${entitlement.plan.max_addresses} address(es).`
+              : `This domain's plan allows ${entitlement.plan.max_addresses} address(es). Ask its owner to upgrade.`,
           )
         }
       }

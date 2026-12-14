@@ -162,6 +162,28 @@ const pw = await call("POST", `/api/addresses/${made.body?.id}/password`, delega
 })
 check("and change its password", pw.status === 200, pw.body)
 
+// The domain owner's plan caps the domain, not the delegate's. Checked against
+// the delegate's own, the count was of domains *they* own — none — so a
+// delegate could add mailboxes past the limit the owner pays for.
+const capped = (await db().one<{ id: string }>({
+  text: `INSERT INTO plans (key, name, storage_bytes, daily_in, daily_out, max_addresses)
+         VALUES ($1, 'Drive cap', 1073741824, 100, 100, 1) RETURNING id`,
+  values: [`drive-cap-${suffix}`],
+}))!.id
+await db().execute({
+  text: `INSERT INTO subscriptions (user_id, plan_id, status, current_period_end)
+         VALUES ($1, $2, 'active', now() + interval '30 days')`,
+  values: [ownerId, capped],
+})
+const pastCap = await call("POST", `/api/domains/${domain.id}/addresses`, delegateC, {
+  local_part: "onetoomany",
+  type: "standard",
+  password: "new-mailbox-pw-772",
+})
+check("the owner's plan limits what a delegate can add", pastCap.status === 409, pastCap.body)
+await db().execute({ text: "DELETE FROM subscriptions WHERE user_id = $1", values: [ownerId] })
+await db().execute({ text: "DELETE FROM plans WHERE id = $1", values: [capped] })
+
 console.log("\nwhat a delegate cannot do")
 const linked = await call("POST", `/api/domains/${domain.id}/addresses`, delegateC, {
   local_part: "linked",
