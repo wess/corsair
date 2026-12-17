@@ -8734,6 +8734,20 @@ default, and `calendar`, which opens the [calendar API](calendar.html#calendar-a
 and is only ever included by name. The webmail has the same three under
 `/api/mail/app-passwords`, where creating one also requires `current_password`.
 
+**Mailbox keys.** A tool that runs your domains' mail for you can use
+`Authorization: Bearer <key>` with **mailboxes only** access in place of a session,
+on these routes and nothing else: listing and creating under
+`/api/domains/:domain_id/addresses`, and read, update, delete, `password`,
+`folders` and `activity` under `/api/addresses/:address_id`. A key made for one
+domain reaches no other, not even another of the same account's. A key made with
+no domain reaches every domain the account **owns**, and never one it only
+administers, so an instance owner's key is no key to other people's mail. It never
+reaches an agent mailbox, cannot give a mailbox the account password
+(`use_account_password` or `link`), and cannot send, forward, read mail, or touch
+the domain, its DNS, app passwords or other keys. `GET /api/mailbox-key` answers
+`{ all_owned, domains: [{ id, name, status }] }` for the key making the call. Make
+one under Sending API → New key.
+
 ### Filters
 
 | Method | Path | Does |

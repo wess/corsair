@@ -18,7 +18,7 @@ import { del, formatDate, get, type Page, post, qs } from "../lib/api.ts"
 type ApiKey = {
   id: string
   name: string
-  permission: "full_access" | "sending_access" | "forwarding_access"
+  permission: "full_access" | "sending_access" | "forwarding_access" | "mailbox_access"
   domain_id: string | null
   domain: string | null
   token_prefix: string
@@ -137,7 +137,7 @@ export const SendingPage = () => {
                 <td className="muted">
                   {key.permission === "full_access"
                     ? "Full access"
-                    : `${key.permission === "forwarding_access" ? "Forwarding only" : "Sending only"}${key.domain ? `, ${key.domain}` : ""}`}
+                    : `${ACCESS[key.permission]}${key.domain ? `, ${key.domain}` : ""}`}
                 </td>
                 <td className="muted">
                   {key.last_used_at ? formatDate(key.last_used_at) : "never"}
@@ -281,6 +281,13 @@ export const SendingPage = () => {
   )
 }
 
+const ACCESS: Record<ApiKey["permission"], string> = {
+  full_access: "Full access",
+  sending_access: "Sending only",
+  forwarding_access: "Forwarding only",
+  mailbox_access: "Mailboxes only",
+}
+
 const CreateKey = ({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) => {
   const [name, setName] = useState("")
   const [permission, setPermission] = useState<ApiKey["permission"]>("sending_access")
@@ -346,7 +353,7 @@ const CreateKey = ({ onClose, onCreated }: { onClose: () => void; onCreated: () 
 
         <Field
           label="Access"
-          hint="Sending only is right for almost every application. Full access can also read and cancel sends. Forwarding only sets where a mailbox's mail is copied, and cannot send."
+          hint="Sending only is right for almost every application. Full access can also read and cancel sends. Forwarding only sets where a mailbox's mail is copied, and cannot send. Mailboxes only adds, changes and removes one domain's mailboxes and aliases, for a tool that runs them for you, and cannot send or read mail."
         >
           <select
             value={permission}
@@ -355,13 +362,25 @@ const CreateKey = ({ onClose, onCreated }: { onClose: () => void; onCreated: () 
             <option value="sending_access">Sending only</option>
             <option value="full_access">Full access</option>
             <option value="forwarding_access">Forwarding only</option>
+            <option value="mailbox_access">Mailboxes only</option>
           </select>
         </Field>
 
         {permission !== "full_access" && (
-          <Field label="Domain" hint="Limit the key to one domain, or let it act on any of yours.">
+          <Field
+            label="Domain"
+            hint={
+              permission === "mailbox_access"
+                ? "One domain, or every domain this account owns. Never a domain you only administer."
+                : "Limit the key to one domain, or let it act on any of yours."
+            }
+          >
             <select value={domainId} onChange={(e) => setDomainId(e.target.value)}>
-              <option value="">Any domain on this account</option>
+              <option value="">
+                {permission === "mailbox_access"
+                  ? "Every domain this account owns"
+                  : "Any domain on this account"}
+              </option>
               {domains.data?.data
                 .filter((d) => d.status === "active")
                 .map((d) => (

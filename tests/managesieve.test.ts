@@ -58,6 +58,18 @@ beforeAll(async () => {
     values: [ownerEmail, hash, `o${suffix}`],
   })
   ownerId = owner!.id
+  // A plan with custom filters, so a seeded trial plan without them is not
+  // what these tests run into. The "Bare" plan below covers the refusal.
+  const filtersPlan = await db().one<{ id: string }>({
+    text: `INSERT INTO plans (key, name, storage_bytes, daily_in, daily_out, features)
+           VALUES ($1, 'Filters', 1000000000, 0, 0, '{"custom_filters": true}'::jsonb) RETURNING id`,
+    values: [`filters-${suffix}`],
+  })
+  await db().execute({
+    text: `INSERT INTO subscriptions (user_id, plan_id, status, current_period_end)
+           VALUES ($1, $2, 'active', now() + interval '30 days')`,
+    values: [ownerId, filtersPlan!.id],
+  })
   domain = (await db().one<Domain>({
     text: `INSERT INTO domains (user_id, name, verification_token, status)
            VALUES ($1, $2, 'mail-host-verify=test', 'active') RETURNING *`,
@@ -83,6 +95,7 @@ afterAll(async () => {
       )
   }
   if (planId) await db().execute({ text: "DELETE FROM plans WHERE id = $1", values: [planId] })
+  await db().execute({ text: "DELETE FROM plans WHERE key = $1", values: [`filters-${suffix}`] })
 })
 
 describe("capabilities", () => {

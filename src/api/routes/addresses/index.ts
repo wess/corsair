@@ -27,7 +27,14 @@ import {
   filters,
 } from "../../../schema/index.ts"
 import { addressObject } from "../../../serialize/index.ts"
-import { authed, authedWithPlan, entitlementFrom, principalOf } from "../../pipes/index.ts"
+import {
+  authed,
+  entitlementFrom,
+  managing,
+  managingWithPlan,
+  principalOf,
+  withinKey,
+} from "../../pipes/index.ts"
 
 const domainParam = z.object({ domain_id: z.string().uuid() })
 const addressParam = z.object({ address_id: z.string().uuid() })
@@ -58,6 +65,29 @@ export const ownedAddress = async (
   return { address: row, domain }
 }
 
+type Caller = { assigns: unknown }
+
+/** `administeredDomain`, held to what a mailbox key reaches. */
+const domainFor = async (c: Caller, id: string): Promise<Domain> => {
+  const principal = principalOf(c)
+  const domain = await administeredDomain(principal.userId, id)
+  withinKey(principal, domain)
+  return domain
+}
+
+/**
+ * `ownedAddress`, held to what a mailbox key reaches. A key never reaches an
+ * agent mailbox: that is a credential, and switching one off is the owner's
+ * call from the panel, as it is for a delegate.
+ */
+const addressFor = async (c: Caller, id: string): Promise<{ address: Address; domain: Domain }> => {
+  const principal = principalOf(c)
+  const found = await ownedAddress(principal.userId, id)
+  withinKey(principal, found.domain)
+  if (principal.mailboxKey && found.address.type === "agent") throw notFound("Address not found.")
+  return found
+}
+
 const filterNameOf = async (filterId: string | null): Promise<string | null> => {
   if (!filterId) return null
   const row = await db().one<Filter>(
@@ -69,11 +99,31 @@ const filterNameOf = async (filterId: string | null): Promise<string | null> => 
 }
 
 export const addressRoutes: Route[] = [
+  /**
+   * The domains a mailbox key runs, so the tool holding it does not have to be
+   * told ids separately. Keys only: a session is not limited to a list.
+   */
+  getR("/api/mailbox-key", { before: managing, assigns: {} as never }, async (c) => {
+    const { userId, mailboxKey } = principalOf(c)
+    if (!mailboxKey) throw notFound("Not a mailbox key.")
+    const rows = mailboxKey.domainId
+      ? [await domainFor(c, mailboxKey.domainId)]
+      : await db().all<Domain>({
+          text: "SELECT * FROM domains WHERE user_id = $1 ORDER BY name",
+          values: [userId],
+        })
+    return json(c, 200, {
+      object: "mailbox_key",
+      all_owned: mailboxKey.domainId === null,
+      domains: rows.map((d) => ({ id: d.id, name: d.name, status: d.status })),
+    })
+  }),
+
   getR(
     "/api/domains/:domain_id/addresses",
-    { params: domainParam, before: authed, assigns: {} as never },
+    { params: domainParam, before: managing, assigns: {} as never },
     async (c) => {
-      const domain = await administeredDomain(principalOf(c).userId, c.params.domain_id)
+      const domain = await domainFor(c, c.params.domain_id)
       const page = await paginate<Address>({
         source: "addresses",
         columns: "*",
@@ -110,11 +160,11 @@ export const addressRoutes: Route[] = [
         destinations: z.array(z.string().email().max(320)).max(50).optional(),
         filter_id: z.string().uuid().nullable().optional(),
       }),
-      before: authedWithPlan,
+      before: managingWithPlan,
       assigns: {} as never,
     },
     async (c) => {
-      const domain = await administeredDomain(principalOf(c).userId, c.params.domain_id)
+      const domain = await domainFor(c, c.params.domain_id)
       const grant = await grantFor(principalOf(c).userId, domain)
       /**
        * The domain owner's plan, not the caller's. A delegate has no plan of
@@ -136,7 +186,9 @@ export const addressRoutes: Route[] = [
        * because a mailbox that silently got a different password than the one
        * asked for fails later, in a mail client, with nothing to point at.
        */
-      if (c.body.use_account_password === true && !grant.owns) {
+      // A key acts as the owner, but whoever holds it is not the owner deciding
+      // to share their own sign-in.
+      if (c.body.use_account_password === true && (!grant.owns || principalOf(c).mailboxKey)) {
         throw invalidParameter(
           "Only this domain's owner can give a mailbox their account password. Set a password for this mailbox instead.",
         )
@@ -195,9 +247,9 @@ export const addressRoutes: Route[] = [
 
   getR(
     "/api/addresses/:address_id",
-    { params: addressParam, before: authed, assigns: {} as never },
+    { params: addressParam, before: managing, assigns: {} as never },
     async (c) => {
-      const { address, domain } = await ownedAddress(principalOf(c).userId, c.params.address_id)
+      const { address, domain } = await addressFor(c, c.params.address_id)
       return json(
         c,
         200,
@@ -212,9 +264,9 @@ export const addressRoutes: Route[] = [
 
   getR(
     "/api/addresses/:address_id/activity",
-    { params: addressParam, before: authed, assigns: {} as never },
+    { params: addressParam, before: managing, assigns: {} as never },
     async (c) => {
-      const { address } = await ownedAddress(principalOf(c).userId, c.params.address_id)
+      const { address } = await addressFor(c, c.params.address_id)
       const rows = await db().all<{ day: string; direction: string; count: string }>({
         text: `SELECT to_char(date_trunc('day', created_at), 'YYYY-MM-DD') AS day,
                       direction, count(*)::text AS count
@@ -258,11 +310,11 @@ export const addressRoutes: Route[] = [
         daily_out_limit: z.number().int().min(0).max(100_000).nullable().optional(),
         require_app_passwords: z.boolean().optional(),
       }),
-      before: authed,
+      before: managing,
       assigns: {} as never,
     },
     async (c) => {
-      const { address, domain } = await ownedAddress(principalOf(c).userId, c.params.address_id)
+      const { address, domain } = await addressFor(c, c.params.address_id)
 
       if (c.body.filter_id) {
         const filter = await db().one<{ id: string }>(
@@ -346,11 +398,11 @@ export const addressRoutes: Route[] = [
     {
       params: addressParam,
       body: z.object({ password: z.string().min(8).max(200) }),
-      before: authed,
+      before: managing,
       assigns: {} as never,
     },
     async (c) => {
-      const { address } = await ownedAddress(principalOf(c).userId, c.params.address_id)
+      const { address } = await addressFor(c, c.params.address_id)
       if (address.type === "alias" || address.type === "group") {
         throw invalidParameter("Forwarding addresses have no password.")
       }
@@ -392,7 +444,7 @@ export const addressRoutes: Route[] = [
       assigns: {} as never,
     },
     async (c) => {
-      const { address, domain } = await ownedAddress(principalOf(c).userId, c.params.address_id)
+      const { address, domain } = await addressFor(c, c.params.address_id)
 
       if (c.body.use_account_password) {
         if (!(await grantFor(principalOf(c).userId, domain)).owns) {
@@ -424,9 +476,9 @@ export const addressRoutes: Route[] = [
 
   getR(
     "/api/addresses/:address_id/folders",
-    { params: addressParam, before: authed, assigns: {} as never },
+    { params: addressParam, before: managing, assigns: {} as never },
     async (c) => {
-      const { address } = await ownedAddress(principalOf(c).userId, c.params.address_id)
+      const { address } = await addressFor(c, c.params.address_id)
       const rows = await db().all<{
         id: string
         name: string
@@ -462,9 +514,9 @@ export const addressRoutes: Route[] = [
 
   delR(
     "/api/addresses/:address_id",
-    { params: addressParam, before: authed, assigns: {} as never },
+    { params: addressParam, before: managing, assigns: {} as never },
     async (c) => {
-      const { address } = await ownedAddress(principalOf(c).userId, c.params.address_id)
+      const { address } = await addressFor(c, c.params.address_id)
       await deleteAddress(address.id)
       void emit({
         userId: principalOf(c).userId,

@@ -1,5 +1,4 @@
 import { createHmac } from "node:crypto"
-import { config } from "../../config/index.ts"
 import { keyFor } from "../../secrets/index.ts"
 
 /**
@@ -52,13 +51,6 @@ const hashWith = (key: string | Buffer, payload: string): string =>
 /** The signature this server issues: a key of its own, not the shared secret. */
 const sign = (payload: string): string => hashWith(keyFor("srs"), payload)
 
-// Addresses issued before per-purpose keys were signed with the shared secret
-// itself, and a bounce can arrive for one up to MAX_AGE_DAYS later. They are
-// accepted until that window has certainly passed and not a day after, so this
-// does not become a permanent second way to forge one.
-const LEGACY_UNTIL = Date.UTC(2026, 10, 3)
-const legacySign = (payload: string): string => hashWith(config.jwtSecret, payload)
-
 /**
  * `me@sender.com` forwarded via `wess.io` becomes
  * `SRS0=hash=stamp=sender.com=me@wess.io`.
@@ -108,10 +100,7 @@ export const reverse = (address: string): Reversal => {
   // Compared case-insensitively: some MTAs lower-case the local part in transit,
   // and losing every bounce to that is not worth the strictness.
   const given = hash.toLowerCase()
-  const valid =
-    sign(payload).toLowerCase() === given ||
-    (Date.now() < LEGACY_UNTIL && legacySign(payload).toLowerCase() === given)
-  if (!valid) return { ok: false, reason: "bad_signature" }
+  if (sign(payload).toLowerCase() !== given) return { ok: false, reason: "bad_signature" }
   if (timestampAge(stamp) > MAX_AGE_DAYS) return { ok: false, reason: "expired" }
 
   return { ok: true, address: `${original}@${domain}` }
