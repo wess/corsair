@@ -21,6 +21,7 @@ import {
   forbidden,
   invalidApiKey,
   missingApiKey,
+  notFound,
   rateLimitExceeded,
   restrictedApiKey,
   unauthorized,
@@ -255,6 +256,46 @@ export const calendared: readonly PipeFn[] = [calendarAuth, mailLimit]
 
 export const authed: readonly PipeFn[] = [auth, rateLimit]
 export const authedWithPlan: readonly PipeFn[] = [auth, rateLimit, withPlan]
+
+/**
+ * A panel session, or a mailbox_access key acting as its account on its domain
+ * (or every domain the account owns). Only the mailbox routes take this, and
+ * they check the domain with `withinKey`. A header that is present is the whole
+ * answer, as for sending: a wrong or revoked key is refused, never passed
+ * through to a cookie the same machine happens to hold.
+ */
+const sessionOrMailboxKey: PipeFn = async (conn) => {
+  const key = await bearer(conn)
+  if (!key) return auth(conn)
+  if (key.permission !== "mailbox_access") {
+    throw restrictedApiKey("This endpoint needs a mailbox key, or a panel session.")
+  }
+  return assign(conn, {
+    principal: {
+      userId: key.userId,
+      jti: `key:${key.keyId}`,
+      isOwner: false,
+      mailboxKey: { domainId: key.domainId },
+    } satisfies Principal,
+  })
+}
+
+export const managing: readonly PipeFn[] = [sessionOrMailboxKey, rateLimit]
+export const managingWithPlan: readonly PipeFn[] = [sessionOrMailboxKey, rateLimit, withPlan]
+
+/**
+ * A mailbox key reaches its own domain, or the domains its account *owns*, and
+ * nothing else. Owns, not administers: the instance owner administers every
+ * domain on the server, and an account-wide key must not become a key to
+ * strangers' mail. `notFound`, like the ownership checks, so a key cannot learn
+ * which other domain ids exist.
+ */
+export const withinKey = (principal: Principal, domain: { id: string; user_id: string }): void => {
+  const key = principal.mailboxKey
+  if (!key) return
+  const reaches = key.domainId ? key.domainId === domain.id : domain.user_id === principal.userId
+  if (!reaches) throw notFound("Domain not found.")
+}
 export const ownerOnly: readonly PipeFn[] = [auth, rateLimit, owner]
 
 export const principalOf = (conn: { assigns: unknown }): Principal =>

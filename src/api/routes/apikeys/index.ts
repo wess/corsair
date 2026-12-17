@@ -42,7 +42,9 @@ export const apiKeyRoutes: Route[] = [
     {
       body: z.object({
         name: z.string().trim().min(1).max(100),
-        permission: z.enum(["full_access", "sending_access", "forwarding_access"]).optional(),
+        permission: z
+          .enum(["full_access", "sending_access", "forwarding_access", "mailbox_access"])
+          .optional(),
         domain_id: z.string().uuid().nullish(),
       }),
       before: authed,
@@ -56,7 +58,7 @@ export const apiKeyRoutes: Route[] = [
       if (c.body.domain_id) {
         if (permission === "full_access") {
           throw invalidParameter(
-            "A key restricted to one domain can only have sending or forwarding access.",
+            "A key restricted to one domain can only have sending, forwarding or mailbox access.",
           )
         }
         // Owned by this account, not merely reachable by it. `ownedDomain` lets a

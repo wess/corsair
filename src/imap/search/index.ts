@@ -387,7 +387,16 @@ export const sortCandidates = (
     for (const { key, reverse } of keys) {
       const left = sortValue(a, key)
       const right = sortValue(b, key)
-      if (left === right) continue
+      if (left === right) {
+        // Two deliveries in one millisecond still arrived in UID order. Settled
+        // here rather than by the sequence tie-break below, so REVERSE applies
+        // and "newest first" stays newest first.
+        if (key === "ARRIVAL" && a.message.uid !== b.message.uid) {
+          const order = a.message.uid < b.message.uid ? -1 : 1
+          return reverse ? -order : order
+        }
+        continue
+      }
       const order = left < right ? -1 : 1
       return reverse ? -order : order
     }

@@ -41,6 +41,17 @@ beforeAll(async () => {
     values: [email, await Bun.password.hash(password), `w${suffix}`],
   })
   userId = user!.id
+  // Custom filters are a plan feature, and a seeded trial plan has none.
+  const plan = await db().one<{ id: string }>({
+    text: `INSERT INTO plans (key, name, storage_bytes, daily_in, daily_out, features)
+           VALUES ($1, 'Filters', 1000000000, 0, 0, '{"custom_filters": true}'::jsonb) RETURNING id`,
+    values: [`wire-${suffix}`],
+  })
+  await db().execute({
+    text: `INSERT INTO subscriptions (user_id, plan_id, status, current_period_end)
+           VALUES ($1, $2, 'active', now() + interval '30 days')`,
+    values: [userId, plan!.id],
+  })
   const domain = await db().one<Domain>({
     text: `INSERT INTO domains (user_id, name, verification_token, status)
            VALUES ($1, $2, 'mail-host-verify=test', 'active') RETURNING *`,
@@ -60,6 +71,7 @@ afterAll(async () => {
       .where((q) => q("id").equals(userId))
       .del(),
   )
+  await db().execute({ text: "DELETE FROM plans WHERE key = $1", values: [`wire-${suffix}`] })
 })
 
 const connect = async (port: number, secure: boolean) => {

@@ -39,6 +39,11 @@ export type Principal = {
   userId: string
   jti: string
   isOwner: boolean
+  /**
+   * Set for a mailbox_access key: the one domain it runs, or null for every
+   * domain the account owns. Absent for a panel session.
+   */
+  mailboxKey?: { domainId: string | null }
 }
 
 export const issueSession = async (

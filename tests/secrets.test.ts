@@ -90,7 +90,9 @@ describe("SRS under its own key", () => {
     expect(reverse(rewritten)).toEqual({ ok: true, address: "sam@far.invalid" })
   })
 
-  test("one signed with the bare secret, as before, still reverses inside the window", () => {
+  // Accepted until 2026-11-03 while bounces for addresses issued before
+  // per-purpose keys could still arrive; after that it is only a way to forge one.
+  test("one signed with the bare secret is refused", () => {
     const stamp = rewrite("sam@far.invalid", "fwd.example").split("=")[2]!
     const payload = `${stamp}=far.invalid=sam`
     const hash = createHmac("sha256", config.jwtSecret)
@@ -99,8 +101,8 @@ describe("SRS under its own key", () => {
       .replace(/[^A-Za-z0-9]/g, "")
       .slice(0, 4)
     expect(reverse(`SRS0=${hash}=${payload}@fwd.example`)).toEqual({
-      ok: true,
-      address: "sam@far.invalid",
+      ok: false,
+      reason: "bad_signature",
     })
   })
 })

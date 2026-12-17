@@ -45,8 +45,9 @@ afterAll(async () => {
 
 describe("instance ownership", () => {
   test("the claim is evaluated inside the INSERT", async () => {
-    // This suite runs against a database that already has rows, which is the
-    // condition being tested: a later signup must not claim ownership.
+    // A later signup must not claim ownership, so the table needs a row first;
+    // on an empty database this makes one.
+    await insert(`first-${suffix}@corsair.test`, false)
     const existing = await db().one<{ count: string }>({
       text: "SELECT count(*)::text AS count FROM users",
       values: [],
@@ -64,10 +65,17 @@ describe("instance ownership", () => {
     })
 
     // Either there is already an owner and a second insert must fail, or there
-    // is none and one insert must succeed and the next must fail. Both paths
-    // end with "exactly one owner is possible".
+    // is none and one is set outright, so the next must fail. Both paths end
+    // with "exactly one owner is possible". Not through `insert`: other suites
+    // leave users and no owner behind, and the in-INSERT claim then rightly
+    // answers false, which says nothing about the index.
     if (!owner) {
-      const first = await insert(`owner-${suffix}@corsair.test`, true)
+      const first = await db().one<{ id: string; is_owner: boolean }>({
+        text: `INSERT INTO users (email, password_hash, referral_code, is_owner)
+               VALUES ($1, 'x', $2, true) RETURNING id, is_owner`,
+        values: [`owner-${suffix}@corsair.test`, Math.random().toString(36).slice(2, 12)],
+      })
+      if (first) made.push(first.id)
       expect(first?.is_owner).toBe(true)
     }
 

@@ -17,7 +17,7 @@ import { type ApiKey, apiKeys } from "../schema/index.ts"
  * is replaced, never read back.
  */
 
-export type Permission = "full_access" | "sending_access" | "forwarding_access"
+export type Permission = "full_access" | "sending_access" | "forwarding_access" | "mailbox_access"
 
 export const TOKEN_PREFIX = "cs_"
 

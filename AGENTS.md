@@ -675,7 +675,22 @@ guarded.
 
 **Keys are hashes, cannot mint keys, and belong to the domain's owner.** A
 domain administrator manages mailboxes; sending as the domain is not delegated.
-`api_keys_scope_chk` keeps a domain-scoped key sending- or forwarding-only.
+`api_keys_scope_chk` keeps a domain-scoped key sending-, forwarding- or
+mailbox-only.
+
+**`mailbox_access` is the one key the panel's own routes take**, and only the
+mailbox ones in `src/api/routes/addresses` (`managing` in `src/api/pipes`). It
+becomes a `Principal` carrying `mailboxKey`, so every check those routes already
+make still runs, as the account. `withinKey` then holds it to its one domain, or
+with no domain to the domains the account *owns*, through `domainFor` and
+`addressFor`. Owns, not administers: the instance owner administers every domain
+on the server, and `administeredDomain` alone would make an account-wide key a
+key to strangers' mail. A route that goes back to `administeredDomain` or
+`ownedAddress` directly loses that limit. It never reaches an
+agent mailbox and never shares the owner's password (`use_account_password`,
+`link`), because the holder is a tool, not the owner. Any other key on those
+routes is refused, and this key is refused everywhere else.
+`tests/mailboxkeys.test.ts` pins each of those.
 
 **`forwarding_access` is a separate key, and the pipes allow-list both ways.**
 `sending` admits only `full_access`/`sending_access`; `forwarding` admits only
@@ -864,10 +879,10 @@ kind of thing that regresses quietly.
 - **`JWT_SECRET` is a root, not a key.** `keyFor(purpose)` in `src/secrets` derives
   an independent key per purpose with HKDF — panel sessions, webmail sessions, SRS,
   stored transfer credentials — so a token cannot be replayed across purposes and
-  none of them is the raw secret. Two things still accept the pre-derivation
-  scheme so nothing in flight breaks: SRS addresses (self-expiring, until
-  2026-11-03) and transfer credentials (they erase themselves when a transfer
-  finishes). Tokens are not carried over: everyone signs in again once.
+  none of them is the raw secret. Transfer credentials still accept the
+  pre-derivation scheme so nothing in flight breaks (they erase themselves when a
+  transfer finishes). SRS addresses did too until 2026-11-03, when the last one
+  could have expired; that path is gone. Tokens are not carried over: everyone signs in again once.
 - **Known and not yet done:** SRS1 (an address already rewritten by another
   forwarder) is rewritten under our domain but cannot be reversed here, since it was
   signed with their key; mail between two mailboxes on this box arrives from
